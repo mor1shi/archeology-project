@@ -7,6 +7,7 @@ module com.example.archeologyproject {
     requires net.synedra.validatorfx;
     requires org.kordamp.ikonli.javafx;
     requires org.kordamp.bootstrapfx.core;
+    requires java.sql;
 
     opens com.example.archeologyproject to javafx.fxml;
     exports com.example.archeologyproject;

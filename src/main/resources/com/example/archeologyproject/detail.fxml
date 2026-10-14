@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?import javafx.scene.layout.*?>
+<?import javafx.scene.control.*?>
+<?import javafx.geometry.Insets?>
+
+<BorderPane xmlns="http://javafx.com/javafx/17"
+            xmlns:fx="http://javafx.com/fxml/1"
+            fx:controller="com.example.archeologyproject.DetailController">
+    <center>
+        <GridPane hgap="10" vgap="8">
+            <padding><Insets top="15" right="15" bottom="15" left="15"/></padding>
+
+            <Label text="Название:"  GridPane.rowIndex="0" GridPane.columnIndex="0"/>
+            <TextField fx:id="nameField"     GridPane.rowIndex="0" GridPane.columnIndex="1"/>
+
+            <Label text="Тип:"       GridPane.rowIndex="1" GridPane.columnIndex="0"/>
+            <TextField fx:id="typeField"     GridPane.rowIndex="1" GridPane.columnIndex="1"/>
+
+            <Label text="Эпоха (ID):" GridPane.rowIndex="2" GridPane.columnIndex="0"/>
+            <TextField fx:id="epochField"    GridPane.rowIndex="2" GridPane.columnIndex="1"/>
+
+            <Label text="Район:"     GridPane.rowIndex="3" GridPane.columnIndex="0"/>
+            <TextField fx:id="districtField" GridPane.rowIndex="3" GridPane.columnIndex="1"/>
+
+            <Label text="Широта:"    GridPane.rowIndex="4" GridPane.columnIndex="0"/>
+            <TextField fx:id="latField"      GridPane.rowIndex="4" GridPane.columnIndex="1"/>
+
+            <Label text="Долгота:"   GridPane.rowIndex="5" GridPane.columnIndex="0"/>
+            <TextField fx:id="lonField"      GridPane.rowIndex="5" GridPane.columnIndex="1"/>
+
+            <Label text="Описание:"  GridPane.rowIndex="6" GridPane.columnIndex="0"/>
+            <TextField fx:id="descField"     GridPane.rowIndex="6" GridPane.columnIndex="1"/>
+        </GridPane>
+    </center>
+    <bottom>
+        <HBox spacing="5" alignment="CENTER_RIGHT">
+            <padding><Insets top="5" right="15" bottom="15" left="15"/></padding>
+            <Button text="Сохранить" onAction="#onSave"/>
+            <Button text="Закрыть"   onAction="#onClose"/>
+        </HBox>
+    </bottom>
+</BorderPane>
