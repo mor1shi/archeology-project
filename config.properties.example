@@ -1,0 +1,17 @@
+# Скопируйте в config.properties (файл в .gitignore) и задайте свои значения.
+# Переменные окружения ARCHAEO_* имеют приоритет над этим файлом.
+
+db.mode=online
+db.pg.url=jdbc:postgresql://localhost:5432/archaeo
+db.pg.user=archaeo
+db.pg.password=change-me
+db.pg.pool.max=10
+db.pg.pool.min.idle=2
+
+# db.mode=standalone
+# db.sqlite.file=${user.home}/.archaeo/archaeo.db
+# db.sqlite.pool.max=1
+
+# app.data.dir=${user.home}/.archaeo
+# app.locale=ru
+# app.theme=light
