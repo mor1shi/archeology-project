@@ -72,6 +72,12 @@ public class AppUser {
     @Column(name = "last_login_at")
     private Instant lastLoginAt;
 
+    @Column(name = "sync_uuid")
+    private String syncUuid;
+
+    @Column(name = "row_version", nullable = false)
+    private long rowVersion = 1;
+
     public Integer getId() {
         return id;
     }
@@ -210,5 +216,21 @@ public class AppUser {
 
     public void setLastLoginAt(Instant lastLoginAt) {
         this.lastLoginAt = lastLoginAt;
+    }
+
+    public String getSyncUuid() {
+        return syncUuid;
+    }
+
+    public void setSyncUuid(String syncUuid) {
+        this.syncUuid = syncUuid;
+    }
+
+    public long getRowVersion() {
+        return rowVersion;
+    }
+
+    public void setRowVersion(long rowVersion) {
+        this.rowVersion = rowVersion;
     }
 }

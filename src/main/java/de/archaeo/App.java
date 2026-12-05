@@ -1,11 +1,11 @@
 package de.archaeo;
 
 import de.archaeo.config.AppConfig;
-import de.archaeo.config.DbMode;
 import de.archaeo.i18n.Messages;
 import de.archaeo.security.AuthSession;
 import de.archaeo.ui.LoginController;
 import de.archaeo.ui.MainController;
+import de.archaeo.ui.RegistrationView;
 import de.archaeo.ui.ThemeManager;
 import de.archaeo.ui.WindowState;
 import javafx.application.Application;
@@ -64,6 +64,9 @@ public class App extends Application {
     private ThemeManager themeManager;
     private Stage primaryStage;
     private Stage splashStage;
+    private javafx.scene.control.ProgressBar splashProgress;
+    private Label splashSubtitle;
+    private long splashShownAt;
     private AuthSession currentSession;
     private boolean mainWindowInitialized;
     private boolean firstWindow = true;
@@ -113,22 +116,46 @@ public class App extends Application {
                 if (replaceExisting && context != null) {
                     context.close();
                 }
+                updateProgress(0.12, 1);
+                updateMessage("Открытие локальной базы…");
                 AppContext created = AppContext.create(nextConfig);
+                updateProgress(0.32, 1);
+                updateMessage("Применение миграций…");
                 created.initializeDatabase();
+                updateProgress(0.82, 1);
+                updateMessage("Загрузка интерфейса…");
                 return created;
             }
         };
+        task.progressProperty().addListener((observable, oldValue, value) ->
+                Platform.runLater(() -> {
+                    if (splashProgress != null) {
+                        splashProgress.setProgress(value.doubleValue());
+                    }
+                }));
+        task.messageProperty().addListener((observable, oldValue, value) ->
+                Platform.runLater(() -> {
+                    if (splashSubtitle != null) {
+                        splashSubtitle.setText(value);
+                    }
+                }));
         task.setOnSucceeded(event -> {
             context = task.getValue();
             config = nextConfig;
             messages = new Messages(context.settingsService().get("app.language", config.locale()));
             themeManager = new ThemeManager(context.settingsService());
-            closeSplash();
-            if (currentSession != null) {
+            long wait = Math.max(0, 800 - (System.currentTimeMillis() - splashShownAt));
+            javafx.animation.PauseTransition pause = new javafx.animation.PauseTransition(
+                    javafx.util.Duration.millis(wait));
+            pause.setOnFinished(done -> {
+                closeSplash();
+                if (currentSession != null) {
                 showMain(currentSession);
-            } else {
-                showLogin();
-            }
+                } else {
+                    showLogin();
+                }
+            });
+            pause.play();
         });
         task.setOnFailed(event -> {
             startupError = task.getException();
@@ -145,14 +172,14 @@ public class App extends Application {
             LoginController controller = new LoginController(
                     context, messages, themeManager,
                     this::onLoggedIn,
-                    this::switchMode,
+                    this::showRegistration,
                     this::rebuildLogin
             );
             loader.setController(controller);
             Scene scene = new Scene(loader.load(), 1280, 800);
             themeManager.apply(scene);
             primaryStage.setScene(scene);
-            primaryStage.setTitle(messages.get("app.title") + " — " + messages.get("login.title"));
+            primaryStage.setTitle(messages.get("login.title"));
             if (firstWindow) {
                 primaryStage.setWidth(1280);
                 primaryStage.setHeight(800);
@@ -162,6 +189,21 @@ public class App extends Application {
             primaryStage.show();
         } catch (IOException | RuntimeException e) {
             log.error("Не удалось загрузить экран входа", e);
+            showError(e);
+        }
+    }
+
+
+    private void showRegistration() {
+        try {
+            RegistrationView view = new RegistrationView(context, messages, this::showLogin);
+            Scene scene = new Scene(view, 1280, 800);
+            themeManager.apply(scene);
+            primaryStage.setScene(scene);
+            primaryStage.setTitle(messages.get("register.title"));
+            primaryStage.show();
+        } catch (RuntimeException e) {
+            log.error("Не удалось загрузить экран регистрации", e);
             showError(e);
         }
     }
@@ -181,7 +223,7 @@ public class App extends Application {
             themeManager.apply(scene);
             controller.installHotkeys(scene);
             primaryStage.setScene(scene);
-            primaryStage.setTitle(messages.get("app.title") + " — " + session.displayName());
+            primaryStage.setTitle(messages.get("main.nav.monuments"));
             if (!mainWindowInitialized) {
                 WindowState.apply(primaryStage, context.settingsService());
                 mainWindowInitialized = true;
@@ -221,48 +263,46 @@ public class App extends Application {
         }
     }
 
-    private void switchMode(DbMode mode) {
-        if (config == null || mode == config.dbMode()) {
-            return;
-        }
-        AppConfig next = config.withDbMode(mode);
-        currentSession = null;
-        initializeContext(next, true);
-    }
-
     private void showSplash(String status) {
         if (primaryStage.isShowing()) {
             primaryStage.hide();
         }
         closeSplash();
-        splashStage = new Stage(StageStyle.UNDECORATED);
+        splashShownAt = System.currentTimeMillis();
+        splashStage = new Stage(StageStyle.TRANSPARENT);
         StackPane card = new StackPane();
-        card.getStyleClass().add("splash-card");
-        VBox box = new VBox(12);
+        card.setPrefSize(760, 460);
+        card.setMaxSize(760, 460);
+        card.setStyle("-fx-background-color: #1F1D19; -fx-background-radius: 24; "
+                + "-fx-border-color: #34312A; -fx-border-radius: 24; -fx-border-width: 1; "
+                + "-fx-effect: dropshadow(gaussian, rgba(0,0,0,0.45), 32, 0.2, 0, 12);");
+        VBox box = new VBox(14);
         box.setAlignment(Pos.CENTER);
         StackPane mark = new StackPane();
-        mark.getStyleClass().add("brand-mark");
+        mark.setPrefSize(72, 72);
+        mark.setMaxSize(72, 72);
+        mark.setStyle("-fx-background-color: #BF9959; -fx-background-radius: 18;");
         Label icon = new Label("A");
-        icon.setStyle("-fx-font-family: Georgia; -fx-font-size: 22px; -fx-text-fill: #FFF8EC;");
+        icon.setStyle("-fx-font-family: Georgia; -fx-font-size: 38px; -fx-text-fill: #1F1D19;");
         mark.getChildren().add(icon);
         Label title = new Label(config == null ? "Археология Германии" : config.appName());
-        title.getStyleClass().add("splash-title");
-        Label subtitle = new Label(status);
-        subtitle.getStyleClass().add("splash-subtitle");
-        ProgressIndicator progress = new ProgressIndicator();
-        progress.setPrefSize(26, 26);
-        box.getChildren().addAll(mark, title, subtitle, progress);
-        card.getChildren().add(box);
-        StackPane root = new StackPane(card);
-        root.getStyleClass().add("splash-root");
-        root.setPadding(new Insets(28));
-        Scene scene = new Scene(root, 520, 340);
-        if (themeManager != null) {
-            themeManager.apply(scene);
-        } else {
-            ThemeManager.applySplash(scene);
-        }
+        title.setStyle("-fx-font-size: 30px; -fx-font-weight: bold; -fx-text-fill: #EDEBE3;");
+        Label subtitle = new Label("Каталог памятников, раскопов и находок");
+        subtitle.setStyle("-fx-font-size: 14px; -fx-text-fill: #A59E88;");
+        splashSubtitle = new Label(status);
+        splashSubtitle.setStyle("-fx-font-size: 12px; -fx-text-fill: #A59E88;");
+        splashProgress = new javafx.scene.control.ProgressBar(0.05);
+        splashProgress.setPrefWidth(360);
+        splashProgress.setStyle("-fx-accent: #BF9959; -fx-control-inner-background: #34312A;");
+        Label version = new Label(config == null ? "v1.3.0" : "v" + config.appVersion());
+        version.setStyle("-fx-font-size: 11px; -fx-text-fill: #A59E88;");
+        StackPane.setAlignment(version, Pos.BOTTOM_RIGHT);
+        StackPane.setMargin(version, new Insets(0, 20, 16, 0));
+        box.getChildren().addAll(mark, title, subtitle, splashProgress, splashSubtitle);
+        card.getChildren().addAll(box, version);
+        Scene scene = new Scene(card, 760, 460, javafx.scene.paint.Color.TRANSPARENT);
         splashStage.setScene(scene);
+        splashStage.initStyle(StageStyle.TRANSPARENT);
         splashStage.centerOnScreen();
         splashStage.show();
     }
@@ -275,8 +315,8 @@ public class App extends Application {
     }
 
     private void showError(Throwable throwable) {
-        String titleText = messages == null ? "Археология Германии" : messages.get("app.title");
-        String errorTitle = messages == null ? "Не удалось запустить приложение" : messages.get("error.title");
+        String titleText = messages == null ? "Ошибка" : messages.get("error.title");
+        String errorTitle = titleText;
         String errorHint = messages == null
                 ? "Проверьте конфигурацию и доступ к папке данных."
                 : messages.get("error.hint");

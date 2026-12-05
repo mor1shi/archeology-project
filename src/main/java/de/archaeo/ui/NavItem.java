@@ -24,6 +24,7 @@ public final class NavItem extends HBox {
         this.label = new Label(text);
         this.label.getStyleClass().add("nav-label");
         this.tooltip = new Tooltip(text);
+        tooltip.setShowDelay(javafx.util.Duration.millis(200));
         Tooltip.install(this, tooltip);
 
         getStyleClass().add("nav-item");

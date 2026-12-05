@@ -2,6 +2,7 @@ package de.archaeo.ui;
 
 import de.archaeo.AppContext;
 import de.archaeo.domain.meta.EntityType;
+import de.archaeo.ui.map.StaticMapView;
 import de.archaeo.i18n.Messages;
 import de.archaeo.security.AuthSession;
 import javafx.concurrent.Task;
@@ -62,6 +63,7 @@ public final class MainController {
     @javafx.fxml.FXML private Label brandSubtitle;
     @javafx.fxml.FXML private Button collapseButton;
     @javafx.fxml.FXML private VBox navContainer;
+    @javafx.fxml.FXML private HBox statusChip;
     @javafx.fxml.FXML private Region dbStatusDot;
     @javafx.fxml.FXML private Label dbStatusLabel;
     @javafx.fxml.FXML private Button languageButton;
@@ -98,6 +100,13 @@ public final class MainController {
         applyTexts();
         applyCollapsed(context.settingsService().getBoolean("ui.sidebar.collapsed", false));
         updateDatabaseStatus();
+        context.syncService().statusProperty().addListener((observable, oldValue, newValue) ->
+                updateDatabaseStatus());
+        statusChip.setOnMouseClicked(event -> {
+            if (canAccess(Section.SYNC)) {
+                select(Section.SYNC);
+            }
+        });
         updateUserChip();
         Section initial = currentSection != null ? currentSection : firstAccessible();
         select(initial == null ? Section.PROFILE : initial);
@@ -176,6 +185,9 @@ public final class MainController {
         String title = section.titleKey == null ? messages.get("main.profile.title")
                 : messages.get(section.titleKey);
         pageTitle.setText(title);
+        if (root.getScene() != null && root.getScene().getWindow() instanceof javafx.stage.Stage stage) {
+            stage.setTitle(title);
+        }
         pageSubtitle.setText(switch (section) {
             case MONUMENTS -> messages.get("cards.subtitle");
             case EXCAVATIONS, ARTIFACTS, RESEARCHERS, EPOCHS, COLLECTIONS -> messages.get("crud.subtitle.short");
@@ -202,7 +214,7 @@ public final class MainController {
             case PROFILE -> new ProfileView(context, session, messages, this::onSessionRefreshed);
             case SETTINGS -> new SettingsView(context, messages, themeManager,
                     onLanguageChange, this::applyTexts);
-            case MAP -> new MapView(context, session, messages, this::openMonument);
+            case MAP -> new StaticMapView(context, session, messages, this::openMonument);
             case REPORTS -> new ReportsView(context, session, messages);
             case IMPORT_EXPORT -> new ImportExportView(context, session, messages);
             case SYNC -> new SyncView(context, session, messages);
@@ -343,13 +355,16 @@ public final class MainController {
         navItems.forEach((section, item) -> item.setText(messages.get(section.titleKey)));
         if (currentSection != null) {
             pageTitle.setText(messages.get(currentSection.titleKey));
+            if (root.getScene() != null && root.getScene().getWindow() instanceof javafx.stage.Stage stage) {
+                stage.setTitle(messages.get(currentSection.titleKey));
+            }
         }
         updateUserChip();
     }
 
     private void applyCollapsed(boolean value) {
         collapsed = value;
-        double width = collapsed ? 76 : 250;
+        double width = collapsed ? 72 : 240;
         sidebar.setMinWidth(width);
         sidebar.setPrefWidth(width);
         sidebar.setMaxWidth(width);
@@ -383,21 +398,41 @@ public final class MainController {
     }
 
     private void updateDatabaseStatus() {
-        AppContext.StartupReport report = context.startupReport();
+        var sync = context.syncService();
         dbStatusDot.getStyleClass().removeAll("dot-online", "dot-offline", "dot-checking");
-        if (!report.sqliteReady()) {
-            dbStatusDot.getStyleClass().add("dot-offline");
-            dbStatusLabel.setText(messages.get("login.db.error"));
-        } else if (report.mode().usesPostgres() && report.postgresReady()) {
-            dbStatusDot.getStyleClass().add("dot-online");
-            dbStatusLabel.setText(messages.get("main.status.online"));
-        } else if (report.mode().usesPostgres()) {
-            dbStatusDot.getStyleClass().add("dot-offline");
-            dbStatusLabel.setText(messages.get("main.status.offline"));
-        } else {
-            dbStatusDot.getStyleClass().add("dot-online");
-            dbStatusLabel.setText(messages.get("main.status.local"));
+        long pending = sync.pendingCount();
+        String text;
+        switch (sync.status()) {
+            case DISABLED -> {
+                dbStatusDot.getStyleClass().add("dot-checking");
+                text = messages.get("sync.chip.local");
+            }
+            case OFFLINE -> {
+                dbStatusDot.getStyleClass().add("dot-checking");
+                text = messages.get("sync.chip.offline");
+            }
+            case SYNCING -> {
+                dbStatusDot.getStyleClass().add("dot-checking");
+                text = messages.get("sync.chip.syncing");
+            }
+            case CONFLICT, ERROR -> {
+                dbStatusDot.getStyleClass().add("dot-offline");
+                text = messages.get(sync.status() == de.archaeo.db.SyncStatus.CONFLICT
+                        ? "sync.chip.conflict" : "sync.chip.error");
+            }
+            case PENDING -> {
+                dbStatusDot.getStyleClass().add("dot-pending");
+                text = messages.format("sync.chip.pending", pending);
+            }
+            default -> {
+                dbStatusDot.getStyleClass().add("dot-online");
+                text = messages.get("sync.chip.synced");
+            }
         }
+        dbStatusLabel.setText(text);
+        Tooltip.install(statusChip, new Tooltip(messages.get("sync.chip.tooltip")
+                + (sync.lastCheck() == null ? "" : "\n" + messages.format("sync.lastCheck",
+                sync.lastCheck().toString()))));
     }
 
     private void logout() {
@@ -417,17 +452,6 @@ public final class MainController {
         Thread thread = new Thread(task, "logout");
         thread.setDaemon(true);
         thread.start();
-    }
-
-    private String databaseHint() {
-        AppContext.StartupReport report = context.startupReport();
-        if (report.mode().usesPostgres() && report.postgresReady()) {
-            return messages.get("main.status.online");
-        }
-        if (report.mode().usesPostgres()) {
-            return messages.get("main.status.offline");
-        }
-        return messages.get("main.status.local");
     }
 
     private String roleName() {

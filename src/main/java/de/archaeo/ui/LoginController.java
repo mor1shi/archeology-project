@@ -1,7 +1,6 @@
 package de.archaeo.ui;
 
 import de.archaeo.AppContext;
-import de.archaeo.config.DbMode;
 import de.archaeo.i18n.Messages;
 import de.archaeo.security.AuthSession;
 import de.archaeo.security.LoginOutcome;
@@ -14,13 +13,10 @@ import javafx.scene.control.Label;
 import javafx.scene.control.PasswordField;
 import javafx.scene.control.ProgressIndicator;
 import javafx.scene.control.TextField;
-import javafx.scene.control.ToggleButton;
-import javafx.scene.control.ToggleGroup;
 import javafx.scene.control.Tooltip;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.layout.HBox;
-import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.shape.Rectangle;
@@ -48,7 +44,7 @@ public final class LoginController {
     private final Messages messages;
     private final ThemeManager themeManager;
     private final Consumer<AuthSession> onLogin;
-    private final Consumer<DbMode> onModeChange;
+    private final Runnable onRegister;
     private final Runnable onLanguageChange;
 
     @javafx.fxml.FXML private HBox root;
@@ -70,11 +66,13 @@ public final class LoginController {
     @javafx.fxml.FXML private TextField loginField;
     @javafx.fxml.FXML private PasswordField passwordField;
     @javafx.fxml.FXML private TextField passwordVisibleField;
-    @javafx.fxml.FXML private ToggleButton showPasswordButton;
+    @javafx.fxml.FXML private CheckBox showPasswordCheck;
     @javafx.fxml.FXML private CheckBox rememberCheck;
     @javafx.fxml.FXML private Label errorLabel;
     @javafx.fxml.FXML private Button loginButton;
     @javafx.fxml.FXML private Label forgotHint;
+    @javafx.fxml.FXML private Label registerHint;
+    @javafx.fxml.FXML private Button registerButton;
     @javafx.fxml.FXML private Label totpTitle;
     @javafx.fxml.FXML private Label totpHint;
     @javafx.fxml.FXML private Label totpCodeLabel;
@@ -82,29 +80,22 @@ public final class LoginController {
     @javafx.fxml.FXML private Label totpErrorLabel;
     @javafx.fxml.FXML private Button totpSubmitButton;
     @javafx.fxml.FXML private Button totpBackButton;
-    @javafx.fxml.FXML private Label modeLabel;
-    @javafx.fxml.FXML private ToggleButton onlineModeButton;
-    @javafx.fxml.FXML private ToggleButton standaloneModeButton;
-    @javafx.fxml.FXML private Region dbStatusDot;
-    @javafx.fxml.FXML private Label dbStatusLabel;
-    @javafx.fxml.FXML private Button refreshDbButton;
     @javafx.fxml.FXML private Label languageLabel;
     @javafx.fxml.FXML private Button languageButton;
     @javafx.fxml.FXML private Button themeButton;
 
     private final ValidationSupport validation = new ValidationSupport();
     private boolean busy;
-    private boolean modeInitializing = true;
     private LoginOutcome.TotpRequired pendingTotp;
 
     public LoginController(AppContext context, Messages messages, ThemeManager themeManager,
-                           Consumer<AuthSession> onLogin, Consumer<DbMode> onModeChange,
+                           Consumer<AuthSession> onLogin, Runnable onRegister,
                            Runnable onLanguageChange) {
         this.context = context;
         this.messages = messages;
         this.themeManager = themeManager;
         this.onLogin = onLogin;
-        this.onModeChange = onModeChange;
+        this.onRegister = onRegister;
         this.onLanguageChange = onLanguageChange;
     }
 
@@ -125,23 +116,23 @@ public final class LoginController {
         rightPane.prefWidthProperty().bind(root.widthProperty().multiply(0.5));
 
         configureValidation();
-        configureModeSelector();
+        loginField.getStyleClass().remove("field-error");
+        passwordField.getStyleClass().remove("field-error");
         configureActions();
         restoreRememberedLogin();
-        refreshDbStatus();
 
         loginField.requestFocus();
     }
 
     private void loadBanner() {
-        try (InputStream in = getClass().getResourceAsStream("/images/banner.png")) {
+        try (InputStream in = getClass().getResourceAsStream("/images/banner.jpg")) {
             if (in != null) {
                 bannerImage.setImage(new Image(in));
                 bannerPane.layoutBoundsProperty().addListener((obs, old, value) -> updateBannerCover());
                 updateBannerCover();
             }
         } catch (Exception e) {
-            log.warn("Не удалось загрузить banner.png: {}", e.getMessage());
+            log.warn("Не удалось загрузить banner.jpg: {}", e.getMessage());
         }
     }
 
@@ -167,8 +158,6 @@ public final class LoginController {
 
     private void installIcons() {
         brandMark.getChildren().setAll(icon(FontAwesomeSolid.LANDMARK, 22));
-        showPasswordButton.setGraphic(icon(FontAwesomeSolid.EYE, 15));
-        refreshDbButton.setGraphic(icon(FontAwesomeSolid.REDO, 14));
         themeButton.setGraphic(icon(themeManager.isDark() ? FontAwesomeSolid.SUN : FontAwesomeSolid.MOON, 13));
         languageButton.setGraphic(icon(FontAwesomeSolid.GLOBE, 13));
     }
@@ -187,8 +176,7 @@ public final class LoginController {
         validation.registerValidator(passwordField, Validator.createEmptyValidator(
                 messages.get("login.required.password")));
         validation.validationResultProperty().addListener((obs, old, result) -> applyValidationState(result));
-        validation.revalidate();
-        applyValidationState(validation.getValidationResult());
+        loginButton.setDisable(false);
     }
 
     private void applyValidationState(ValidationResult result) {
@@ -207,34 +195,6 @@ public final class LoginController {
         loginButton.setDisable(busy || invalid);
     }
 
-    private void configureModeSelector() {
-        ToggleGroup group = new ToggleGroup();
-        onlineModeButton.setToggleGroup(group);
-        standaloneModeButton.setToggleGroup(group);
-        if (context.config().dbMode().usesPostgres()) {
-            onlineModeButton.setSelected(true);
-        } else {
-            standaloneModeButton.setSelected(true);
-        }
-        group.selectedToggleProperty().addListener((obs, old, selected) -> {
-            if (modeInitializing) {
-                return;
-            }
-            if (selected == null) {
-                if (old != null) {
-                    old.setSelected(true);
-                }
-                return;
-            }
-            DbMode next = selected == onlineModeButton ? DbMode.ONLINE : DbMode.STANDALONE;
-            if (next != context.config().dbMode()) {
-                setBusy(true);
-                onModeChange.accept(next);
-            }
-        });
-        modeInitializing = false;
-    }
-
     private void configureActions() {
         loginButton.setOnAction(event -> attemptLogin());
         loginField.setOnAction(event -> passwordField.requestFocus());
@@ -242,15 +202,13 @@ public final class LoginController {
         passwordVisibleField.setOnAction(event -> attemptLogin());
         totpField.setOnAction(event -> attemptTotp());
 
-        showPasswordButton.selectedProperty().addListener((obs, old, selected) -> {
+        showPasswordCheck.selectedProperty().addListener((obs, old, selected) -> {
             if (selected) {
                 passwordVisibleField.setText(passwordField.getText());
                 passwordVisibleField.setVisible(true);
                 passwordVisibleField.setManaged(true);
                 passwordField.setVisible(false);
                 passwordField.setManaged(false);
-                showPasswordButton.setGraphic(icon(FontAwesomeSolid.EYE_SLASH, 15));
-                showPasswordButton.setTooltip(new Tooltip(messages.get("login.hide")));
                 passwordVisibleField.requestFocus();
             } else {
                 passwordField.setText(passwordVisibleField.getText());
@@ -258,11 +216,10 @@ public final class LoginController {
                 passwordField.setManaged(true);
                 passwordVisibleField.setVisible(false);
                 passwordVisibleField.setManaged(false);
-                showPasswordButton.setGraphic(icon(FontAwesomeSolid.EYE, 15));
-                showPasswordButton.setTooltip(new Tooltip(messages.get("login.show")));
                 passwordField.requestFocus();
             }
         });
+        registerButton.setOnAction(event -> onRegister.run());
 
         themeButton.setOnAction(event -> {
             themeManager.toggle(root.getScene());
@@ -274,7 +231,6 @@ public final class LoginController {
             context.settingsService().set("app.language", messages.languageCode());
             onLanguageChange.run();
         });
-        refreshDbButton.setOnAction(event -> refreshDbStatus());
         totpBackButton.setOnAction(event -> backToPasswordStep());
         totpSubmitButton.setOnAction(event -> attemptTotp());
     }
@@ -307,15 +263,18 @@ public final class LoginController {
         totpCodeLabel.setText(messages.get("login.totp.code"));
         totpSubmitButton.setText(messages.get("login.totp.submit"));
         totpBackButton.setText(messages.get("login.totp.back"));
-        modeLabel.setText(messages.get("login.mode"));
-        onlineModeButton.setText(messages.get("login.mode.online"));
-        standaloneModeButton.setText(messages.get("login.mode.standalone"));
         languageLabel.setText(messages.get("login.language"));
         languageButton.setText(messages.isRussian() ? "EN" : "RU");
         languageButton.setTooltip(new Tooltip(messages.get("main.language.toggle")));
         applyThemeText();
-        showPasswordButton.setTooltip(new Tooltip(messages.get("login.show")));
-        refreshDbButton.setTooltip(new Tooltip(messages.get("login.db.checking")));
+        showPasswordCheck.setText(messages.get("login.showPassword"));
+        registerHint.setText(messages.get("login.noAccount"));
+        registerButton.setText(messages.get("login.register"));
+        boolean registration = context.settingsService().getBoolean("registration.enabled", true);
+        registerHint.setVisible(registration);
+        registerHint.setManaged(registration);
+        registerButton.setVisible(registration);
+        registerButton.setManaged(registration);
     }
 
     private void applyThemeText() {
@@ -331,12 +290,10 @@ public final class LoginController {
         passwordField.setDisable(value);
         passwordVisibleField.setDisable(value);
         rememberCheck.setDisable(value);
-        onlineModeButton.setDisable(value);
-        standaloneModeButton.setDisable(value);
-        refreshDbButton.setDisable(value);
         totpField.setDisable(value);
         totpSubmitButton.setDisable(value);
-        showPasswordButton.setDisable(value);
+        showPasswordCheck.setDisable(value);
+        registerButton.setDisable(value);
     }
 
     private void attemptLogin() {
@@ -398,18 +355,6 @@ public final class LoginController {
     }
 
     private void enter(AuthSession session) {
-        if (session.mustChangePassword()) {
-            Window owner = root.getScene() == null ? null : root.getScene().getWindow();
-            boolean changed = PasswordChangeDialog.show(owner, context.authService(), messages, session.userId());
-            if (!changed) {
-                context.authService().logout(session.sessionId(), session.userId());
-                setBusy(false);
-                passwordField.clear();
-                passwordVisibleField.clear();
-                showError(messages.get("login.change.required"));
-                return;
-            }
-        }
         AuthSession effective = context.authService().currentSession();
         onLogin.accept(effective == null ? session : effective);
     }
@@ -520,48 +465,6 @@ public final class LoginController {
                     .orElse(messages.get("login.error.unknown"));
         }
         return messages.get("login.error.unknown");
-    }
-
-    private void refreshDbStatus() {
-        dbStatusLabel.setText(messages.get("login.db.checking"));
-        setDot("dot-checking");
-        Task<de.archaeo.db.DataSourceFactory.Health> task = new Task<>() {
-            @Override
-            protected de.archaeo.db.DataSourceFactory.Health call() {
-                return context.dataSources().health();
-            }
-        };
-        task.setOnSucceeded(event -> updateDbStatus(task.getValue()));
-        task.setOnFailed(event -> {
-            setDot("dot-offline");
-            dbStatusLabel.setText(messages.get("login.db.error"));
-        });
-        startDaemon(task);
-    }
-
-    private void updateDbStatus(de.archaeo.db.DataSourceFactory.Health health) {
-        if (!health.sqlite()) {
-            setDot("dot-offline");
-            dbStatusLabel.setText(messages.get("login.db.error"));
-            return;
-        }
-        if (context.config().dbMode().usesPostgres()) {
-            if (health.postgres()) {
-                setDot("dot-online");
-                dbStatusLabel.setText(messages.get("login.db.online"));
-            } else {
-                setDot("dot-offline");
-                dbStatusLabel.setText(messages.get("login.db.offline"));
-            }
-        } else {
-            setDot("dot-online");
-            dbStatusLabel.setText(messages.get("login.db.local"));
-        }
-    }
-
-    private void setDot(String styleClass) {
-        dbStatusDot.getStyleClass().removeAll("dot-online", "dot-offline", "dot-checking");
-        dbStatusDot.getStyleClass().add(styleClass);
     }
 
     private static void startDaemon(Task<?> task) {

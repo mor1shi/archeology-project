@@ -333,7 +333,7 @@ public final class AuthService {
                 sessionId,
                 startedAt,
                 expiresAt,
-                user.isMustChangePassword(),
+                false, // must_change_password оставлен в схеме только для отката V10
                 user.getRole().getPermissions().stream()
                         .map(Permission::getCode)
                         .collect(Collectors.toUnmodifiableSet())

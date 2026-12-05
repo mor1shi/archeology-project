@@ -20,13 +20,14 @@ class PasswordHasherTest {
     }
 
     @Test
-    void passwordPolicyRequiresComplexity() {
-        assertThat(PasswordPolicy.isValid("Admin#2026".toCharArray())).isTrue();
-        assertThat(PasswordPolicy.isValid("short#1A".toCharArray())).isFalse();
-        assertThat(PasswordPolicy.isValid("alllowercase1#".toCharArray())).isFalse();
-        assertThat(PasswordPolicy.isValid("ALLUPPERCASE1#".toCharArray())).isFalse();
-        assertThat(PasswordPolicy.isValid("NoDigitsHere#".toCharArray())).isFalse();
-        assertThat(PasswordPolicy.isValid("NoSpecial1234".toCharArray())).isFalse();
-        assertThat(PasswordPolicy.isValid("With Space1#".toCharArray())).isFalse();
+    void passwordPolicyOnlyRequiresMinimumLength() {
+        assertThat(PasswordPolicy.isValid("admin".toCharArray())).isTrue();
+        assertThat(PasswordPolicy.isValid("abc".toCharArray())).isFalse();
+        assertThat(PasswordPolicy.isValid("abcd".toCharArray())).isTrue();
+        assertThat(PasswordPolicy.isValid("ALLUPPERCASE".toCharArray())).isTrue();
+        assertThat(PasswordPolicy.isValid("1234".toCharArray())).isTrue();
+        assertThat(PasswordPolicy.isValid("With Space".toCharArray())).isFalse();
+        assertThat(PasswordPolicy.isValid(null)).isFalse();
     }
+
 }

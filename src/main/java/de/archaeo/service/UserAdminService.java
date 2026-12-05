@@ -17,12 +17,9 @@ import java.util.List;
 
 /** Управление пользователями из админ-панели. */
 public final class UserAdminService {
-    private static final String PASSWORD_ALPHABET =
-            "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%";
     private final DataSource dataSource;
     private final DatabaseKind kind;
     private final PasswordHasher hasher = new PasswordHasher();
-    private final SecureRandom random = new SecureRandom();
 
     public UserAdminService(DataSource dataSource, DatabaseKind kind) {
         this.dataSource = dataSource;
@@ -31,7 +28,7 @@ public final class UserAdminService {
 
     public List<UserRow> list() {
         String sql = "SELECT u.user_id, u.login, u.full_name, u.email, r.code, r.name_ru, "
-                + "u.is_active, u.is_blocked, u.must_change_password, u.totp_enabled, "
+                + "u.is_active, u.is_blocked, u.totp_enabled, "
                 + "u.created_at, u.last_login_at FROM app_user u JOIN role r ON r.role_id = u.role_id "
                 + "ORDER BY u.login";
         try (Connection connection = dataSource.getConnection();
@@ -41,8 +38,8 @@ public final class UserAdminService {
             while (rs.next()) {
                 result.add(new UserRow(rs.getInt(1), rs.getString(2), rs.getString(3),
                         rs.getString(4), rs.getString(5), rs.getString(6), rs.getInt(7) == 1,
-                        rs.getInt(8) == 1, rs.getInt(9) == 1, rs.getInt(10) == 1,
-                        instant(rs.getObject(11)), instant(rs.getObject(12))));
+                        rs.getInt(8) == 1, rs.getInt(9) == 1,
+                        instant(rs.getObject(10)), instant(rs.getObject(11))));
             }
             return result;
         } catch (SQLException e) {
@@ -54,15 +51,15 @@ public final class UserAdminService {
         if (login == null || login.isBlank()) {
             throw new IllegalArgumentException("Логин обязателен");
         }
-        if (password == null) {
-            password = generatePassword();
+        if (password == null || password.isBlank()) {
+            throw new IllegalArgumentException("Пароль обязателен");
         }
         if (!PasswordPolicy.isValid(password.toCharArray())) {
             throw new IllegalArgumentException("Пароль не соответствует политике");
         }
         String sql = "INSERT INTO app_user (login, password_hash, email, role_id, is_active, is_blocked, "
-                + "failed_attempts, must_change_password, full_name, created_at) VALUES (?, ?, ?, "
-                + "(SELECT role_id FROM role WHERE code = ?), 1, 0, 0, 1, ?, "
+                + "failed_attempts, must_change_password, full_name, sync_uuid, row_version, created_at) VALUES (?, ?, ?, "
+                + "(SELECT role_id FROM role WHERE code = ?), 1, 0, 0, 0, ?, ?, 1, "
                 + (kind == DatabaseKind.POSTGRES ? "CURRENT_TIMESTAMP" : "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')")
                 + ")";
         try (Connection connection = dataSource.getConnection();
@@ -73,6 +70,7 @@ public final class UserAdminService {
             statement.setString(3, email == null || email.isBlank() ? null : email.trim());
             statement.setString(4, roleCode);
             statement.setString(5, fullName == null || fullName.isBlank() ? login : fullName.trim());
+            statement.setString(6, java.util.UUID.randomUUID().toString());
             statement.executeUpdate();
             try (ResultSet keys = statement.getGeneratedKeys()) {
                 return keys.next() ? keys.getInt(1) : 0;
@@ -104,30 +102,21 @@ public final class UserAdminService {
         });
     }
 
-    public String resetPassword(int userId) {
-        String password = generatePassword();
-        run("UPDATE app_user SET password_hash = ?, must_change_password = 1, failed_attempts = 0, "
-                + "locked_until = NULL WHERE user_id = ?", statement -> {
+    public void resetPassword(int userId, String password) {
+        if (!PasswordPolicy.isValid(password == null ? new char[0] : password.toCharArray())) {
+            throw new IllegalArgumentException("Пароль должен содержать минимум 4 символа");
+        }
+        run("UPDATE app_user SET password_hash = ?, must_change_password = 0, failed_attempts = 0, "
+                + "locked_until = NULL, row_version = row_version + 1 WHERE user_id = ?", statement -> {
             statement.setString(1, hasher.hash(password.toCharArray()));
             statement.setInt(2, userId);
         });
         revokeSessions(userId);
-        return password;
     }
 
     public void revokeSessions(int userId) {
         String sql = "UPDATE user_session SET revoked_at = " + now() + " WHERE user_id = ? AND revoked_at IS NULL";
         run(sql, statement -> statement.setInt(1, userId));
-    }
-
-    public String generatePassword() {
-        StringBuilder value = new StringBuilder();
-        value.append("Tmp#");
-        for (int i = 0; i < 12; i++) {
-            value.append(PASSWORD_ALPHABET.charAt(random.nextInt(PASSWORD_ALPHABET.length())));
-        }
-        value.append("2026");
-        return value.toString();
     }
 
     private void run(String sql, Binder binder) {
@@ -165,7 +154,7 @@ public final class UserAdminService {
     }
 
     public record UserRow(int id, String login, String fullName, String email, String roleCode,
-                          String roleNameRu, boolean active, boolean blocked, boolean mustChangePassword,
+                          String roleNameRu, boolean active, boolean blocked,
                           boolean totpEnabled, Instant createdAt, Instant lastLoginAt) {
     }
 }

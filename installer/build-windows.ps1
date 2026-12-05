@@ -17,13 +17,13 @@ $common = @(
   "--main-jar", "archaeo.jar",
   "--main-class", "de.archaeo.App",
   "--name", "Archaeo",
-  "--app-version", "1.0.0",
+  "--app-version", "1.3.0",
   "--dest", "installer\build",
   "--win-menu",
   "--win-shortcut",
   "--win-dir-chooser",
   "--java-options", "-Dfile.encoding=UTF-8",
-  "--java-options", "--module-path=`$APPDIR\javafx --add-modules=javafx.controls,javafx.fxml,javafx.web"
+  "--java-options", "--module-path=`$APPDIR\javafx --add-modules=javafx.controls,javafx.fxml"
 )
 & "$env:JAVA_HOME\bin\jpackage" @common
 if ($LASTEXITCODE -ne 0) { throw "jpackage (EXE) failed: $LASTEXITCODE" }

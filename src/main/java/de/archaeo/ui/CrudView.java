@@ -7,6 +7,8 @@ import de.archaeo.domain.dto.Option;
 import de.archaeo.domain.dto.PageResult;
 import de.archaeo.domain.meta.EntityType;
 import de.archaeo.domain.meta.FieldDef;
+import de.archaeo.ui.map.MapPickerDialog;
+import org.kordamp.ikonli.fontawesome5.FontAwesomeSolid;
 import de.archaeo.domain.meta.FieldKind;
 import de.archaeo.i18n.Messages;
 import de.archaeo.security.AuthSession;
@@ -402,6 +404,30 @@ public final class CrudView extends BorderPane {
             box.getChildren().addAll(label, control);
             box.setPrefWidth(field.kind() == FieldKind.LONG_TEXT ? 420 : 190);
             form.getChildren().add(box);
+        }
+        if (type == EntityType.MONUMENT && controls.get("latitude") instanceof TextField latField
+                && controls.get("longitude") instanceof TextField lonField) {
+            Button pick = Ui.button(messages.get("map.picker.button"), FontAwesomeSolid.MAP_MARKED_ALT,
+                    "secondary-button");
+            pick.setOnAction(event -> {
+                Double lat = number(latField.getText());
+                Double lon = number(lonField.getText());
+                double[] picked = MapPickerDialog.show(getScene() == null ? null : getScene().getWindow(),
+                        messages, lat, lon);
+                if (picked != null) {
+                    latField.setText(String.format(java.util.Locale.ROOT, "%.5f", picked[0]));
+                    lonField.setText(String.format(java.util.Locale.ROOT, "%.5f", picked[1]));
+                }
+            });
+            form.getChildren().add(pick);
+        }
+    }
+
+    private static Double number(String text) {
+        try {
+            return text == null || text.isBlank() ? null : Double.valueOf(text.replace(',', '.'));
+        } catch (NumberFormatException e) {
+            return null;
         }
     }
 

@@ -53,14 +53,14 @@ class PostgresMigrationTest {
     void migratesSchemaAndSeedData() throws Exception {
         PGSimpleDataSource dataSource = dataSource("schema");
         MigrationService migrations = new MigrationService(dataSource, DatabaseKind.POSTGRES);
-        assertThat(migrations.migrate()).isEqualTo(9);
+        assertThat(migrations.migrate()).isEqualTo(12);
         migrations.validate();
 
         try (Connection connection = dataSource.getConnection()) {
             SchemaTestSupport.assertBaseline(connection, DatabaseKind.POSTGRES);
         }
         assertThat(migrations.appliedVersions())
-                .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9");
+                .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12");
     }
 
     @Test
@@ -85,7 +85,7 @@ class PostgresMigrationTest {
     }
 
     @Test
-    void appContextAuthWorksOnPostgres() throws Exception {
+    void appContextAuthWorksOfflineFirstWithPostgresAvailable() throws Exception {
         String url = server.createDatabase("auth");
         AppConfig config = AppConfig.load(
                 tempDir.resolve("missing.properties"),
@@ -103,10 +103,10 @@ class PostgresMigrationTest {
         );
         try (AppContext context = AppContext.create(config)) {
             AppContext.StartupReport report = context.initializeDatabase();
-            assertThat(report.activeDatabase()).isEqualTo(DatabaseKind.POSTGRES);
+            assertThat(report.activeDatabase()).isEqualTo(DatabaseKind.SQLITE);
             assertThat(report.postgresReady()).isTrue();
             LoginOutcome outcome = context.authService().login(
-                    "admin", "Admin#2026".toCharArray(), false);
+                    "admin", "admin".toCharArray(), false);
             assertThat(outcome).isInstanceOf(LoginOutcome.Success.class);
             AuthSession session = ((LoginOutcome.Success) outcome).session();
             assertThat(session.permissions()).hasSize(42);

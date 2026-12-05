@@ -17,3 +17,29 @@
     -fx-control-inner-background: #211F19;
     -fx-text-background-color: #F0ECDF;
 }
+
+/* Прямоугольные вкладки в тёмной теме */
+.tab-pane > .tab-header-area > .headers-region > .tab,
+.detail-tabs .tab-header-area .tab {
+    -fx-background-color: #34312A;
+    -fx-border-color: #4A463C;
+}
+.tab-pane > .tab-header-area > .headers-region > .tab:hover {
+    -fx-background-color: #403C32;
+}
+.tab-pane > .tab-header-area > .headers-region > .tab .tab-label,
+.detail-tabs .tab .tab-label {
+    -fx-text-fill: #EDEBE3;
+}
+.tab-pane > .tab-header-area > .headers-region > .tab:selected,
+.detail-tabs .tab:selected {
+    -fx-background-color: #BF9959;
+}
+.tab-pane > .tab-header-area > .headers-region > .tab:selected .tab-label,
+.detail-tabs .tab:selected .tab-label {
+    -fx-text-fill: #FFFFFF;
+}
+
+.monument-placeholder {
+    -fx-background-color: #3A372F;
+}

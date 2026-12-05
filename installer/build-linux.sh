@@ -24,11 +24,11 @@ rm -rf installer/build/Archaeo
   --main-jar archaeo.jar \
   --main-class de.archaeo.App \
   --name Archaeo \
-  --app-version 1.0.0 \
+  --app-version 1.3.0 \
   --dest installer/build \
   --runtime-image "$JAVA_HOME" \
   --java-options '-Dfile.encoding=UTF-8' \
-  --java-options '--module-path=$APPDIR/javafx --add-modules=javafx.controls,javafx.fxml,javafx.web'
+  --java-options '--module-path=$APPDIR/javafx --add-modules=javafx.controls,javafx.fxml'
 
 tar -C installer/build -czf installer/build/Archaeo-linux-portable.tar.gz Archaeo
 echo "Готово: installer/build/Archaeo и installer/build/Archaeo-linux-portable.tar.gz"

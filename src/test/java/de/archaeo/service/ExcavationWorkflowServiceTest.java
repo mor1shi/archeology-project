@@ -34,7 +34,7 @@ class ExcavationWorkflowServiceTest {
                         "ARCHAEO_LOGS_DIR", tempDir.resolve("logs").toString()),
                 System.getProperties()));
         context.initializeDatabase();
-        LoginOutcome outcome = context.authService().login("manager", "Manager#2026".toCharArray(), false);
+        LoginOutcome outcome = context.authService().login("manager", "manager".toCharArray(), false);
         session = ((LoginOutcome.Success) outcome).session();
         crud = new CrudService(context.activeDataSource(), context.activeKind(),
                 context.auditService(), session, context.syncService(session));

@@ -16,6 +16,7 @@ import de.archaeo.service.CrudService;
 import de.archaeo.service.ReportService;
 import de.archaeo.service.UpdateService;
 import de.archaeo.service.UserAdminService;
+import de.archaeo.ui.component.PasswordInput;
 import javafx.concurrent.Task;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
@@ -28,10 +29,12 @@ import javafx.scene.control.ChoiceDialog;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
-import javafx.scene.control.PasswordField;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
+import javafx.scene.control.ListView;
+import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.VBox;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextArea;
@@ -54,7 +57,7 @@ import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 
 /** Административная панель: пользователи, API, кеш, журналы, корзина, backup, БД. */
-public final class AdminView extends TabPane {
+public final class AdminView extends BorderPane {
     private static final ExecutorService WORK = Executors.newCachedThreadPool(runnable -> {
         Thread thread = new Thread(runnable, "archaeo-admin");
         thread.setDaemon(true);
@@ -87,9 +90,8 @@ public final class AdminView extends TabPane {
         this.updates = new UpdateService(context.settingsService());
         this.crud = new CrudService(context.activeDataSource(), context.activeKind(),
                 context.auditService(), session, context.syncService(session));
-        setTabClosingPolicy(TabClosingPolicy.UNAVAILABLE);
         getStyleClass().add("admin-page");
-        getTabs().addAll(
+        List<Tab> tabs = new java.util.ArrayList<>(List.of(
                 tab("admin.tab.dashboard", dashboardTab()),
                 tab("admin.tab.users", usersTab()),
                 tab("admin.tab.content", contentTab()),
@@ -100,12 +102,22 @@ public final class AdminView extends TabPane {
                 tab("admin.tab.backups", backupsTab()),
                 tab("admin.tab.database", databaseTab()),
                 tab("admin.tab.updates", updatesTab())
-        );
+        ));
         if (!session.can("users.manage")) {
-            // Даже администратор с ограниченным набором прав не должен видеть
-            // разделы, которые сервис всё равно отклонит.
-            getTabs().removeIf(tab -> tab.getText().equals(messages.get("admin.tab.users")));
+            tabs.removeIf(tab -> tab.getText().equals(messages.get("admin.tab.users")));
         }
+        ListView<String> navigation = new ListView<>();
+        navigation.getItems().setAll(tabs.stream().map(Tab::getText).toList());
+        navigation.setPrefWidth(200);
+        navigation.setMinWidth(180);
+        navigation.getStyleClass().add("admin-navigation");
+        navigation.getSelectionModel().selectedIndexProperty().addListener((observable, oldValue, value) -> {
+            if (value != null && value.intValue() >= 0) {
+                setCenter(tabs.get(value.intValue()).getContent());
+            }
+        });
+        setLeft(new VBox(navigation));
+        navigation.getSelectionModel().selectFirst();
     }
 
     private Tab tab(String key, Node content) {
@@ -195,17 +207,32 @@ public final class AdminView extends TabPane {
         Button reset = Ui.button(messages.get("admin.user.reset"), FontAwesomeSolid.KEY, "secondary-button");
         reset.setOnAction(event -> {
             UserAdminService.UserRow selected = table.getSelectionModel().getSelectedItem();
-            if (selected != null) {
-                async(() -> users.resetPassword(selected.id()), password -> {
-                    Alert alert = new Alert(Alert.AlertType.INFORMATION);
-                    alert.initOwner(window());
-                    alert.setTitle(messages.get("admin.user.reset"));
-                    alert.setHeaderText(messages.get("admin.user.tempPassword"));
-                    alert.setContentText(password);
-                    alert.showAndWait();
+            if (selected == null) {
+                return;
+            }
+            Dialog<ButtonType> dialog = new Dialog<>();
+            dialog.initOwner(window());
+            dialog.setTitle(messages.get("admin.user.reset"));
+            dialog.getDialogPane().getButtonTypes().addAll(ButtonType.OK, ButtonType.CANCEL);
+            PasswordInput password = new PasswordInput(messages);
+            VBox box = new VBox(8, new Label(messages.get("admin.user.newPassword")), password);
+            box.setPadding(new Insets(8));
+            dialog.getDialogPane().setContent(box);
+            dialog.showAndWait().filter(ButtonType.OK::equals).ifPresent(button -> {
+                String value = password.getText();
+                if (value.length() < 4) {
+                    Ui.warning(window(), messages.get("admin.user.reset"),
+                            messages.get("registration.passwordTooShort"));
+                    return;
+                }
+                async(() -> {
+                    users.resetPassword(selected.id(), value);
+                    return null;
+                }, ignored -> {
+                    Ui.success(window(), messages.get("admin.user.reset"), "");
                     refreshUsers(table);
                 });
-            }
+            });
         });
         Button revoke = Ui.button(messages.get("profile.revokeOthers"), FontAwesomeSolid.SIGN_OUT_ALT,
                 "secondary-button");
@@ -239,8 +266,7 @@ public final class AdminView extends TabPane {
         ComboBox<String> role = new ComboBox<>();
         role.getItems().addAll("guest", "operator", "manager", "admin");
         role.setValue("operator");
-        PasswordField password = new PasswordField();
-        password.setText(users.generatePassword());
+        PasswordInput password = new PasswordInput(messages);
         GridPane grid = new GridPane();
         grid.setHgap(10);
         grid.setVgap(8);

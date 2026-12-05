@@ -25,6 +25,7 @@ import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.control.MenuButton;
 import javafx.scene.control.MenuItem;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.control.ProgressIndicator;
 import javafx.scene.control.TextInputDialog;
 import javafx.scene.image.Image;
@@ -62,8 +63,7 @@ public final class MonumentsView extends BorderPane {
     private final CrudService crud;
     private final SavedFilterService savedFilters;
     private final Consumer<Long> openDetail;
-    private final ObservableList<List<CrudRow>> groups = FXCollections.observableArrayList();
-    private final ListView<List<CrudRow>> list = new ListView<>(groups);
+    private final FlowPane cards = new FlowPane(14, 14);
     private final FlowPane filters = new FlowPane(8, 8);
     private final Map<String, ComboBox<Option>> filterControls = new LinkedHashMap<>();
     private final TextFieldWithDelay search = new TextFieldWithDelay();
@@ -125,41 +125,61 @@ public final class MonumentsView extends BorderPane {
         header.getStyleClass().add("page-header");
         busy.setVisible(false);
         busy.setPrefSize(22, 22);
+        Button saveFilter = saveFilterButton();
+        Button reset = resetButton();
+        Button table = tableToggleButton();
         HBox toolbar = Ui.toolbar(
                 search,
-                filters,
                 Ui.spacer(),
                 busy,
                 savedMenu,
-                saveFilterButton(),
-                resetButton(),
-                tableToggleButton(),
+                saveFilter,
+                reset,
+                table,
                 newButton()
         );
         search.setPromptText(messages.get("cards.search"));
         search.getStyleClass().add("search-pill");
-        search.setPrefWidth(360);
+        search.setMinWidth(320);
+        search.setPrefWidth(520);
+        search.setMaxWidth(Double.MAX_VALUE);
+        HBox.setHgrow(search, Priority.ALWAYS);
+        savedMenu.setText("");
+        savedMenu.setGraphic(Ui.icon(FontAwesomeSolid.BOOKMARK, 14));
+        savedMenu.setTooltip(new javafx.scene.control.Tooltip(messages.get("cards.savedFilters")));
+        saveFilter.setText("");
+        saveFilter.setTooltip(new javafx.scene.control.Tooltip(messages.get("cards.saveFilter")));
+        reset.setText("");
+        reset.setTooltip(new javafx.scene.control.Tooltip(messages.get("cards.reset")));
+        table.setText("");
+        table.setTooltip(new javafx.scene.control.Tooltip(messages.get("cards.table")));
+        filters.setHgap(8);
+        filters.setVgap(8);
+        HBox.setHgrow(filters, Priority.ALWAYS);
+        HBox filterRow = new HBox(8, filters);
+        filterRow.setAlignment(Pos.CENTER_LEFT);
         search.delayProperty().addListener((observable, oldValue, newValue) -> {
             query = new CrudQuery(newValue, query.filters(), query.deleted(), 0,
                     query.pageSize(), query.sortColumn(), query.ascending());
             reload();
         });
-        savedMenu.setText(messages.get("cards.savedFilters"));
         savedMenu.getStyleClass().add("secondary-button");
         reloadSavedFilters();
-        return new VBox(10, toolbar);
+        return new VBox(8, toolbar, filterRow);
     }
 
     private void showCards() {
         cardsVisible = true;
         VBox content = new VBox(10);
         content.setPadding(new Insets(0));
-        list.getStyleClass().add("card-grid");
-        list.setFixedCellSize(312);
-        list.setCellFactory(view -> new CardRowCell());
-        VBox.setVgrow(list, Priority.ALWAYS);
+        cards.getStyleClass().add("card-grid");
+        ScrollPane scroll = new ScrollPane(cards);
+        scroll.setFitToWidth(true);
+        scroll.getStyleClass().add("content-scroll");
+        cards.prefWrapLengthProperty().bind(scroll.widthProperty().subtract(24));
+        VBox.setVgrow(scroll, Priority.ALWAYS);
         HBox pager = buildPager();
-        content.getChildren().addAll(list, pager);
+        content.getChildren().addAll(scroll, pager);
         centerHost.getChildren().setAll(content);
     }
 
@@ -176,10 +196,10 @@ public final class MonumentsView extends BorderPane {
         button.setOnAction(event -> {
             if (cardsVisible) {
                 showTable();
-                button.setText(messages.get("cards.cards"));
+                button.setGraphic(Ui.icon(FontAwesomeSolid.TABLE, 14));
             } else {
                 showCards();
-                button.setText(messages.get("cards.table"));
+                button.setGraphic(Ui.icon(FontAwesomeSolid.TH_LARGE, 14));
             }
         });
         return button;
@@ -310,7 +330,8 @@ public final class MonumentsView extends BorderPane {
                     default -> messages.get("cards.filter.protection");
                 });
                 combo.getStyleClass().add("filter-chip");
-                combo.setPrefWidth(column.equals("epoch_id") ? 170 : 155);
+                combo.setPrefWidth(column.equals("epoch_id") ? 190 : 180);
+                combo.setMinWidth(javafx.scene.layout.Region.USE_PREF_SIZE);
                 combo.valueProperty().addListener((observable, oldValue, newValue) -> {
                     Map<String, String> next = new LinkedHashMap<>(query.filters());
                     if (newValue == null) {
@@ -344,11 +365,13 @@ public final class MonumentsView extends BorderPane {
                 return;
             }
             PageResult<CrudRow> page = task.getValue();
-            List<List<CrudRow>> next = new ArrayList<>();
-            for (int i = 0; i < page.items().size(); i += 3) {
-                next.add(page.items().subList(i, Math.min(i + 3, page.items().size())));
+            if (page.items().isEmpty()) {
+                Label empty = new Label(messages.get("cards.empty"));
+                empty.getStyleClass().add("muted");
+                cards.getChildren().setAll(empty);
+            } else {
+                cards.getChildren().setAll(page.items().stream().map(this::card).toList());
             }
-            groups.setAll(next);
             pageLabel.setText(messages.format("crud.page", page.page() + 1, page.pages(), page.total()));
             totalLabel.setText(messages.format("cards.total", page.total()));
             busy.setVisible(false);
@@ -384,8 +407,9 @@ public final class MonumentsView extends BorderPane {
     private Node card(CrudRow row) {
         VBox card = new VBox();
         card.getStyleClass().add("monument-card");
-        card.setMaxWidth(Double.MAX_VALUE);
-        HBox.setHgrow(card, Priority.ALWAYS);
+        card.setMinWidth(300);
+        card.setPrefWidth(300);
+        card.setMaxWidth(300);
         card.setOnMousePressed(event -> {
             if (event.isPrimaryButtonDown() && event.getClickCount() == 1) {
                 openDetail.accept(((Number) row.get("monument_id")).longValue());
@@ -459,29 +483,6 @@ public final class MonumentsView extends BorderPane {
 
     private javafx.stage.Window window() {
         return getScene() == null ? null : getScene().getWindow();
-    }
-
-    private final class CardRowCell extends ListCell<List<CrudRow>> {
-        @Override
-        protected void updateItem(List<CrudRow> item, boolean empty) {
-            super.updateItem(item, empty);
-            if (empty || item == null) {
-                setGraphic(null);
-                return;
-            }
-            HBox row = new HBox(14);
-            row.setAlignment(Pos.TOP_LEFT);
-            for (CrudRow crudRow : item) {
-                row.getChildren().add(card(crudRow));
-            }
-            while (row.getChildren().size() < 3) {
-                VBox filler = new VBox();
-                filler.setMaxWidth(Double.MAX_VALUE);
-                HBox.setHgrow(filler, Priority.ALWAYS);
-                row.getChildren().add(filler);
-            }
-            setGraphic(row);
-        }
     }
 
     private static final class RegionLine extends javafx.scene.layout.Region {

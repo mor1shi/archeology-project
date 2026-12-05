@@ -23,7 +23,8 @@ public final class SchemaTestSupport {
             "audit_log",
             "api_cache", "api_request_log", "api_config",
             "import_job", "import_template", "export_schedule",
-            "sync_queue", "app_setting", "saved_filter", "notification", "artifact_movement"
+            "sync_queue", "app_setting", "saved_filter", "notification", "artifact_movement",
+            "entity_photo", "sync_state", "sync_run", "sync_conflict", "sync_pull_state"
     );
 
     private static final AtomicInteger SAVEPOINT_COUNTER = new AtomicInteger();
@@ -132,7 +133,7 @@ public final class SchemaTestSupport {
         assertThat(count(connection, "permission")).isEqualTo(42);
         assertThat(count(connection, "role_permission")).isEqualTo(109);
         assertThat(count(connection, "api_config")).isEqualTo(6);
-        assertThat(count(connection, "app_setting")).isEqualTo(12);
+        assertThat(count(connection, "app_setting")).isEqualTo(27);
 
         assertThat(rolePermissionCount(connection, "guest")).isEqualTo(7);
         assertThat(rolePermissionCount(connection, "operator")).isEqualTo(22);
@@ -145,6 +146,8 @@ public final class SchemaTestSupport {
         assertThat(columnExists(connection, kind, "excavation", "status")).isTrue();
         assertThat(columnExists(connection, kind, "app_user", "password_hash")).isTrue();
         assertThat(columnExists(connection, kind, "app_user", "totp_secret_enc")).isTrue();
+        assertThat(columnExists(connection, kind, "app_user", "sync_uuid")).isTrue();
+        assertThat(columnExists(connection, kind, "sync_queue", "base_row_version")).isTrue();
 
         assertThat(indexExists(connection, kind, "ux_monument_sync_uuid")).isTrue();
         assertThat(indexExists(connection, kind, "idx_monument_epoch_id")).isTrue();
@@ -279,15 +282,17 @@ public final class SchemaTestSupport {
 
     public static void assertRollbackAndReapply(MigrationService migrations, Connection connection,
                                                 DatabaseKind kind) throws SQLException {
+        assertThat(migrations.appliedVersions()).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12");
+
+        List<String> newest = migrations.rollbackTo("9");
+        assertThat(newest).containsExactly("12", "11", "10");
         assertThat(migrations.appliedVersions()).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9");
+        assertThat(SchemaTestSupport.count(connection, "monument")).isEqualTo(5);
+        assertThat(columnExists(connection, kind, "app_user", "sync_uuid")).isFalse();
+        assertThat(columnExists(connection, kind, "sync_queue", "base_row_version")).isFalse();
 
-        List<String> rolledBack = migrations.rollbackTo("8");
-        assertThat(rolledBack).containsExactly("9");
-        assertThat(migrations.appliedVersions()).containsExactly("1", "2", "3", "4", "5", "6", "7", "8");
-        assertThat(count(connection, "monument")).isEqualTo(5);
-
-        List<String> rolledBack8 = migrations.rollbackTo("7");
-        assertThat(rolledBack8).containsExactly("8");
+        List<String> indexes = migrations.rollbackTo("7");
+        assertThat(indexes).containsExactly("9", "8");
         assertThat(migrations.appliedVersions()).containsExactly("1", "2", "3", "4", "5", "6", "7");
         if (kind == DatabaseKind.SQLITE) {
             assertThat(virtualTableExists(connection, "monument_fts")).isFalse();
@@ -304,8 +309,9 @@ public final class SchemaTestSupport {
         assertThat(migrations.appliedVersions()).isEmpty();
         assertThat(tables(connection, kind)).isEmpty();
 
-        assertThat(migrations.migrate()).isEqualTo(9);
-        assertThat(migrations.appliedVersions()).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9");
+        assertThat(migrations.migrate()).isEqualTo(12);
+        assertThat(migrations.appliedVersions()).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12");
         assertThat(count(connection, "monument")).isEqualTo(5);
     }
+
 }

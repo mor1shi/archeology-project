@@ -34,7 +34,7 @@ class CrudServiceTest {
                         "ARCHAEO_LOGS_DIR", tempDir.resolve("logs").toString()),
                 System.getProperties()));
         context.initializeDatabase();
-        LoginOutcome outcome = context.authService().login("manager", "Manager#2026".toCharArray(), false);
+        LoginOutcome outcome = context.authService().login("manager", "manager".toCharArray(), false);
         assertThat(outcome).isInstanceOf(LoginOutcome.Success.class);
         session = ((LoginOutcome.Success) outcome).session();
         crud = new CrudService(context.activeDataSource(), context.activeKind(),
@@ -99,7 +99,7 @@ class CrudServiceTest {
                 System.getProperties()));
         try {
             guestContext.initializeDatabase();
-            LoginOutcome outcome = guestContext.authService().login("guest", "Guest#2026".toCharArray(), false);
+            LoginOutcome outcome = guestContext.authService().login("guest", "guest".toCharArray(), false);
             AuthSession guest = ((LoginOutcome.Success) outcome).session();
             CrudService guestCrud = new CrudService(guestContext.activeDataSource(),
                     guestContext.activeKind(), guestContext.auditService(), guest);

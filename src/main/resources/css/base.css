@@ -277,6 +277,10 @@
     -fx-background-color: -stone;
 }
 
+.dot-pending {
+    -fx-background-color: #C58A2E;
+}
+
 .totp-step {
     -fx-spacing: 16;
 }
@@ -354,7 +358,20 @@
 
 .nav-item.collapsed {
     -fx-alignment: center;
-    -fx-padding: 10;
+    -fx-padding: 0;
+    -fx-min-width: 44;
+    -fx-max-width: 44;
+    -fx-min-height: 44;
+    -fx-max-height: 44;
+    -fx-background-radius: 12;
+}
+
+.nav-item.collapsed .font-icon {
+    -fx-icon-size: 22;
+}
+
+.nav-list {
+    -fx-alignment: center;
 }
 
 .sidebar-footer {
@@ -453,9 +470,15 @@
 }
 
 .user-name {
-    -fx-font-size: 11px;
+    -fx-font-size: 15px;
     -fx-font-weight: bold;
     -fx-text-fill: -ink;
+}
+
+.user-chip .small {
+    -fx-font-size: 11px;
+    -fx-font-weight: normal;
+    -fx-text-fill: -muted;
 }
 
 .content-host {
@@ -504,19 +527,19 @@
 .stat-card {
     -fx-background-color: -surface;
     -fx-background-radius: 16;
-    -fx-padding: 16 18;
-    -fx-spacing: 5;
+    -fx-padding: 18;
+    -fx-spacing: 6;
 }
 
 .stat-label {
-    -fx-font-size: 9px;
+    -fx-font-size: 12px;
     -fx-text-fill: -muted;
     -fx-font-weight: bold;
 }
 
 .stat-value {
     -fx-font-family: "Georgia";
-    -fx-font-size: 18px;
+    -fx-font-size: 26px;
     -fx-text-fill: -ink;
 }
 
@@ -618,11 +641,31 @@
 
 .scroll-bar {
     -fx-background-color: transparent;
+    -fx-padding: 4;
+    -fx-pref-width: 8;
+    -fx-pref-height: 8;
+}
+
+.scroll-bar:vertical {
+    -fx-padding: 4 4 4 0;
+}
+
+.scroll-bar:horizontal {
+    -fx-padding: 0 4 4 4;
+}
+
+.scroll-bar .track {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
 }
 
 .scroll-bar .thumb {
-    -fx-background-color: -stone;
+    -fx-background-color: #A59E88;
     -fx-background-radius: 999;
+}
+
+.scroll-bar .thumb:hover {
+    -fx-background-color: #8F8872;
 }
 
 .scroll-bar .increment-button,
@@ -840,7 +883,7 @@
 
 .card-grid .list-cell {
     -fx-background-color: transparent;
-    -fx-padding: 4 0;
+    -fx-padding: 0;
 }
 
 .monument-card {
@@ -860,7 +903,7 @@
 }
 
 .monument-placeholder {
-    -fx-background-color: linear-gradient(to bottom right, -surface-alt, derive(-stone, 20%));
+    -fx-background-color: #CBC5B3;
     -fx-background-radius: 20 20 0 0;
     -fx-padding: 18;
 }
@@ -907,17 +950,43 @@
     -fx-text-fill: -ink;
 }
 
+.tab-pane > .tab-header-area > .tab-header-background {
+    -fx-background-color: transparent;
+}
+
+.tab-pane > .tab-header-area > .headers-region > .tab,
 .detail-tabs .tab-header-area .tab {
-    -fx-background-color: -surface-alt;
-    -fx-background-radius: 999 999 0 0;
+    -fx-background-color: #E1DED5;
+    -fx-background-radius: 0;
+    -fx-border-color: #CFC9B8;
+    -fx-border-width: 0 1 0 0;
+    -fx-padding: 0 20;
+    -fx-pref-height: 40;
 }
 
+.tab-pane > .tab-header-area > .headers-region > .tab:hover {
+    -fx-background-color: #D5D2C8;
+}
+
+.tab-pane > .tab-header-area > .headers-region > .tab:selected,
 .detail-tabs .tab:selected {
-    -fx-background-color: -accent;
+    -fx-background-color: #BF9959;
 }
 
+.tab-pane > .tab-header-area > .headers-region > .tab .tab-label,
+.detail-tabs .tab .tab-label {
+    -fx-text-fill: #2E2B22;
+    -fx-font-size: 13px;
+}
+
+.tab-pane > .tab-header-area > .headers-region > .tab:selected .tab-label,
 .detail-tabs .tab:selected .tab-label {
-    -fx-text-fill: #FFF8EC;
+    -fx-text-fill: #FFFFFF;
+}
+
+.tab-pane > .tab-content-area {
+    -fx-background-color: -surface;
+    -fx-background-radius: 0 0 12 12;
 }
 
 .detail-coordinates {
@@ -987,4 +1056,19 @@
 
 .axis {
     -fx-tick-label-fill: -muted;
+}
+
+.admin-navigation {
+    -fx-background-color: transparent;
+    -fx-padding: 0 12 0 0;
+}
+.admin-navigation .list-cell {
+    -fx-background-color: transparent;
+    -fx-padding: 10 12;
+    -fx-text-fill: -ink;
+}
+.admin-navigation .list-cell:selected {
+    -fx-background-color: -accent;
+    -fx-text-fill: white;
+    -fx-background-radius: 10;
 }

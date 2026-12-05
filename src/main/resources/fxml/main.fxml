@@ -26,7 +26,7 @@
             <VBox fx:id="navContainer" spacing="4.0" styleClass="nav-list" VBox.vgrow="ALWAYS"/>
 
             <VBox spacing="8.0" styleClass="sidebar-footer">
-                <HBox alignment="CENTER_LEFT" spacing="8.0" styleClass="status-chip">
+                <HBox fx:id="statusChip" alignment="CENTER_LEFT" spacing="8.0" styleClass="status-chip">
                     <Region fx:id="dbStatusDot" styleClass="dot"/>
                     <Label fx:id="dbStatusLabel" styleClass="status-label" wrapText="false"/>
                 </HBox>

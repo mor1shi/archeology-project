@@ -83,6 +83,23 @@ public final class Ui {
                 .showWarning();
     }
 
+    public static void previewImage(Window owner, String path, Messages messages) {
+        javafx.scene.image.Image image = new javafx.scene.image.Image(
+                java.nio.file.Path.of(path).toUri().toString(), false);
+        javafx.scene.image.ImageView view = new javafx.scene.image.ImageView(image);
+        view.setPreserveRatio(true);
+        view.setFitWidth(Math.min(1100, image.getWidth()));
+        view.setFitHeight(Math.min(760, image.getHeight()));
+        javafx.scene.layout.StackPane pane = new javafx.scene.layout.StackPane(view);
+        pane.setStyle("-fx-background-color: #1F1D19; -fx-padding: 8;");
+        javafx.scene.control.Dialog<Void> dialog = new javafx.scene.control.Dialog<>();
+        dialog.initOwner(owner);
+        dialog.setTitle(messages.get("photo.preview"));
+        dialog.getDialogPane().setContent(pane);
+        dialog.getDialogPane().getButtonTypes().add(javafx.scene.control.ButtonType.CLOSE);
+        dialog.showAndWait();
+    }
+
     public static void error(Window owner, String title, String text, Throwable error) {
         Alert alert = new Alert(Alert.AlertType.ERROR);
         alert.initOwner(owner);

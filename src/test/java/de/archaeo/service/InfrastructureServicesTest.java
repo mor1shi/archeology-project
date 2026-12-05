@@ -28,7 +28,7 @@ class InfrastructureServicesTest {
                         "ARCHAEO_LOGS_DIR", tempDir.resolve("logs").toString()),
                 System.getProperties()));
         context.initializeDatabase();
-        LoginOutcome outcome = context.authService().login("manager", "Manager#2026".toCharArray(), false);
+        LoginOutcome outcome = context.authService().login("manager", "manager".toCharArray(), false);
         session = ((LoginOutcome.Success) outcome).session();
     }
 
@@ -95,9 +95,9 @@ class InfrastructureServicesTest {
     void adminCanCreateResetAndBlockUser() {
         UserAdminService admin = new UserAdminService(context.activeDataSource(), context.activeKind());
         int id = admin.create("test-editor", "Тестовый редактор", "test-editor@example.org",
-                "operator", admin.generatePassword());
+                "operator", "test-pass");
         assertThat(admin.list()).anyMatch(user -> user.login().equals("test-editor"));
-        assertThat(admin.resetPassword(id)).isNotBlank();
+        admin.resetPassword(id, "test-pass-2");
         admin.setBlocked(id, true);
         assertThat(admin.list()).filteredOn(user -> user.id() == id)
                 .allMatch(UserAdminService.UserRow::blocked);

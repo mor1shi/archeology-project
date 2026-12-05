@@ -47,11 +47,9 @@
 
                 <VBox spacing="6.0">
                     <Label fx:id="passwordLabel" styleClass="field-label"/>
-                    <StackPane fx:id="passwordStack" prefHeight="40.0">
-                        <PasswordField fx:id="passwordField" prefHeight="40.0"/>
-                        <TextField fx:id="passwordVisibleField" managed="false" prefHeight="40.0" visible="false"/>
-                        <ToggleButton fx:id="showPasswordButton" styleClass="password-toggle"/>
-                    </StackPane>
+                    <PasswordField fx:id="passwordField" prefHeight="40.0"/>
+                    <TextField fx:id="passwordVisibleField" managed="false" prefHeight="40.0" visible="false"/>
+                    <CheckBox fx:id="showPasswordCheck"/>
                 </VBox>
 
                 <HBox alignment="CENTER_LEFT" spacing="10.0">
@@ -63,6 +61,11 @@
 
                 <Button fx:id="loginButton" maxWidth="1.7976931348623157E308" prefHeight="42.0"
                         styleClass="primary-button"/>
+
+                <HBox alignment="CENTER_LEFT" spacing="6.0">
+                    <Label fx:id="registerHint" styleClass="muted small"/>
+                    <Button fx:id="registerButton" styleClass="link-button"/>
+                </HBox>
 
                 <Label fx:id="forgotHint" styleClass="muted" wrapText="true"/>
             </VBox>
@@ -84,23 +87,6 @@
         </VBox>
 
         <Region VBox.vgrow="ALWAYS" minHeight="8.0"/>
-
-        <VBox maxWidth="420.0" spacing="9.0" styleClass="connection-box">
-            <HBox alignment="CENTER_LEFT" spacing="10.0">
-                <Label fx:id="modeLabel" styleClass="field-label"/>
-                <Region HBox.hgrow="ALWAYS"/>
-                <HBox styleClass="segmented">
-                    <ToggleButton fx:id="onlineModeButton" styleClass="segment"/>
-                    <ToggleButton fx:id="standaloneModeButton" styleClass="segment"/>
-                </HBox>
-            </HBox>
-            <HBox alignment="CENTER_LEFT" spacing="8.0">
-                <Region fx:id="dbStatusDot" styleClass="dot"/>
-                <Label fx:id="dbStatusLabel" styleClass="muted small"/>
-                <Region HBox.hgrow="ALWAYS"/>
-                <Button fx:id="refreshDbButton" styleClass="icon-button"/>
-            </HBox>
-        </VBox>
 
         <HBox alignment="CENTER_LEFT" maxWidth="420.0" spacing="12.0">
             <Label fx:id="languageLabel" styleClass="muted small"/>

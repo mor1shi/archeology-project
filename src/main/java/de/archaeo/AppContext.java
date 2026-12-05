@@ -2,10 +2,12 @@ package de.archaeo;
 
 import de.archaeo.config.AppConfig;
 import de.archaeo.config.DbMode;
+import de.archaeo.db.ConnectivityMonitor;
 import de.archaeo.db.DataSourceFactory;
 import de.archaeo.db.DatabaseKind;
 import de.archaeo.db.JpaFactory;
 import de.archaeo.db.MigrationService;
+import de.archaeo.db.SyncService;
 import de.archaeo.integration.DemoMuseumProvider;
 import de.archaeo.integration.EuropeanaProvider;
 import de.archaeo.integration.HttpApiClient;
@@ -23,9 +25,12 @@ import de.archaeo.service.AuditService;
 import de.archaeo.service.AuthService;
 import de.archaeo.service.DemoAccountInitializer;
 import de.archaeo.service.NotificationService;
+import de.archaeo.service.PhotoService;
+import de.archaeo.service.RegistrationService;
 import de.archaeo.service.SavedFilterService;
 import de.archaeo.service.SettingsService;
 import de.archaeo.service.UserProfileService;
+import de.archaeo.security.AuthSession;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -60,6 +65,9 @@ public final class AppContext implements AutoCloseable {
     private UserProfileService userProfileService;
     private SavedFilterService savedFilterService;
     private NotificationService notificationService;
+    private RegistrationService registrationService;
+    private SyncService backgroundSyncService;
+    private ConnectivityMonitor connectivityMonitor;
     private ApiCacheService apiCacheService;
     private ApiConfigService apiConfigService;
     private HttpApiClient httpApiClient;
@@ -103,30 +111,15 @@ public final class AppContext implements AutoCloseable {
                     + dataSources.sqlitePath(), e);
         }
 
-        boolean postgresReady = false;
-        String postgresError = null;
+        // Offline-first: интерфейс и CRUD всегда работают с локальной SQLite.
+        // PostgreSQL проверяется/мигрируется только SyncService и admin-действиями.
+        boolean postgresReady = dataSources.postgresConfigured() && dataSources.postgresAvailable();
+        String postgresError = postgresReady ? null : dataSources.lastPostgresError();
         int postgresApplied = 0;
         List<MigrationService.Status> postgresStatuses = List.of();
-
-        if (postgresMigrations != null) {
-            try {
-                postgresApplied = postgresMigrations.migrate();
-                postgresMigrations.validate();
-                postgresReady = true;
-                postgresStatuses = postgresMigrations.statuses();
-            } catch (RuntimeException e) {
-                postgresError = rootMessage(e);
-                log.warn("PostgreSQL недоступен, продолжаем на SQLite: {}", postgresError);
-            }
-        }
-
-        boolean offlineFallback = config.dbMode().usesPostgres() && !postgresReady;
-        activeKind = config.dbMode().usesPostgres() && postgresReady
-                ? DatabaseKind.POSTGRES
-                : DatabaseKind.SQLITE;
-        DataSource activeDataSource = activeKind == DatabaseKind.POSTGRES
-                ? dataSources.postgresDataSource()
-                : dataSources.sqliteDataSource();
+        boolean offlineFallback = false;
+        activeKind = DatabaseKind.SQLITE;
+        DataSource activeDataSource = dataSources.sqliteDataSource();
 
         try {
             jpa = new JpaFactory(activeDataSource, activeKind);
@@ -150,6 +143,11 @@ public final class AppContext implements AutoCloseable {
             demoMuseumProvider = new DemoMuseumProvider();
             europeanaProvider = new EuropeanaProvider(httpApiClient, apiConfigService);
             settingsService = new SettingsService(activeDataSource, activeKind);
+            migrateServerSettings();
+            registrationService = new RegistrationService(jpa, users, passwordHasher,
+                    settingsService, auditService, notificationService);
+            backgroundSyncService = new SyncService(config, dataSources, activeKind, null, settingsService, secretVault);
+            registrationService.setSyncService(backgroundSyncService);
             demoAccountInitializer = new DemoAccountInitializer(jpa, users, passwordHasher);
             if (config.demoData()) {
                 demoAccountInitializer.initializeIfNeeded();
@@ -179,6 +177,37 @@ public final class AppContext implements AutoCloseable {
         return report;
     }
 
+    private void migrateServerSettings() {
+        if (!config.dbMode().usesPostgres()
+                || settingsService.getBoolean("sync.config_migrated", false)
+                || config.postgres() == null) {
+            return;
+        }
+        try {
+            String url = config.postgres().url();
+            java.net.URI uri = java.net.URI.create(url.substring("jdbc:".length()));
+            if (uri.getHost() != null) {
+                settingsService.set("sync.pg.host", uri.getHost());
+            }
+            if (uri.getPort() > 0) {
+                settingsService.set("sync.pg.port", String.valueOf(uri.getPort()));
+            }
+            String path = uri.getPath();
+            if (path != null && path.length() > 1) {
+                settingsService.set("sync.pg.database", path.substring(1));
+            }
+            settingsService.set("sync.pg.user", config.postgres().user());
+            if (config.postgres().password() != null && !config.postgres().password().isBlank()) {
+                settingsService.set("sync.pg.password_enc",
+                        secretVault.encrypt(config.postgres().password()));
+            }
+            settingsService.setBoolean("sync.enabled", true);
+            settingsService.setBoolean("sync.config_migrated", true);
+        } catch (RuntimeException e) {
+            log.warn("Не удалось перенести параметры PostgreSQL в настройки: {}", e.getMessage());
+        }
+    }
+
     private void startScheduler() {
         scheduler = Executors.newSingleThreadScheduledExecutor(runnable -> {
             Thread thread = new Thread(runnable, "archaeo-scheduler");
@@ -200,6 +229,8 @@ public final class AppContext implements AutoCloseable {
                 log.warn("Плановая задача обслуживания не выполнена: {}", e.getMessage());
             }
         }, 1, 6, TimeUnit.HOURS);
+        connectivityMonitor = new ConnectivityMonitor(backgroundSyncService, settingsService, scheduler);
+        connectivityMonitor.start();
     }
 
     private static String rootMessage(Throwable throwable) {
@@ -237,6 +268,18 @@ public final class AppContext implements AutoCloseable {
         return requireInitialized(activeKind, "активная СУБД");
     }
 
+    public SyncService syncService() {
+        return requireInitialized(backgroundSyncService, "синхронизация");
+    }
+
+    public SyncService syncService(AuthSession session) {
+        return new SyncService(config, dataSources, activeKind, session, settingsService, secretVault);
+    }
+
+    public ConnectivityMonitor connectivityMonitor() {
+        return connectivityMonitor;
+    }
+
     public DataSource activeDataSource() {
         return activeKind() == DatabaseKind.POSTGRES
                 ? dataSources.postgresDataSource()
@@ -265,6 +308,14 @@ public final class AppContext implements AutoCloseable {
 
     public NotificationService notificationService() {
         return requireInitialized(notificationService, "уведомления");
+    }
+
+    public PhotoService photoService(AuthSession session) {
+        return new PhotoService(dataSources.sqliteDataSource(), config.dataDir(), auditService, session);
+    }
+
+    public RegistrationService registrationService() {
+        return requireInitialized(registrationService, "регистрация");
     }
 
     public ApiCacheService apiCacheService() {
@@ -301,10 +352,6 @@ public final class AppContext implements AutoCloseable {
 
     public DemoAccountInitializer demoAccountInitializer() {
         return requireInitialized(demoAccountInitializer, "демо-учётки");
-    }
-
-    public de.archaeo.db.SyncService syncService(de.archaeo.security.AuthSession session) {
-        return new de.archaeo.db.SyncService(config, dataSources, activeKind(), session);
     }
 
     public StartupReport startupReport() {

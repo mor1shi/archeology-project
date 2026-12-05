@@ -7,6 +7,8 @@ import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
+import javafx.scene.control.ComboBox;
+import javafx.scene.control.PasswordField;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextField;
@@ -38,7 +40,8 @@ public final class SettingsView extends BorderPane {
         this.onThemeChange = onThemeChange;
         VBox content = new VBox(14);
         content.setPadding(new Insets(0));
-        content.getChildren().addAll(appearanceCard(), hotkeysCard(), notificationCard(), aboutCard());
+        content.getChildren().addAll(appearanceCard(), hotkeysCard(), notificationCard(),
+                syncCard(), aboutCard());
         ScrollPane scroll = new ScrollPane(content);
         scroll.setFitToWidth(true);
         scroll.getStyleClass().add("content-scroll");
@@ -148,6 +151,84 @@ public final class SettingsView extends BorderPane {
         check.selectedProperty().addListener((observable, oldValue, newValue) ->
                 context.settingsService().setBoolean(key, newValue));
         return check;
+    }
+
+    private Node syncCard() {
+        if (context.authService().currentSession() == null
+                || !context.authService().currentSession().can("users.manage")) {
+            return new VBox();
+        }
+        VBox card = new VBox(10);
+        card.getStyleClass().add("content-card");
+        Label title = new Label(messages.get("sync.settings.title"));
+        title.getStyleClass().add("card-heading");
+        GridPane grid = new GridPane();
+        grid.setHgap(10);
+        grid.setVgap(8);
+        TextField host = new TextField(context.settingsService().get("sync.pg.host", "localhost"));
+        TextField port = new TextField(context.settingsService().get("sync.pg.port", "5432"));
+        TextField database = new TextField(context.settingsService().get("sync.pg.database", "archaeo"));
+        TextField user = new TextField(context.settingsService().get("sync.pg.user", "archaeo"));
+        PasswordField password = new PasswordField();
+        password.setPromptText(messages.get("sync.settings.passwordHint"));
+        ComboBox<String> ssl = new ComboBox<>();
+        ssl.getItems().addAll("disable", "require", "verify-full");
+        ssl.setValue(context.settingsService().get("sync.pg.sslmode", "disable"));
+        ComboBox<String> policy = new ComboBox<>();
+        policy.getItems().addAll("manual", "local_wins", "server_wins");
+        policy.setValue(context.settingsService().get("sync.conflict_policy", "manual"));
+        CheckBox enabled = new CheckBox(messages.get("sync.settings.enabled"));
+        enabled.setSelected(context.settingsService().getBoolean("sync.enabled", false));
+        CheckBox pull = new CheckBox(messages.get("sync.settings.pull"));
+        pull.setSelected(context.settingsService().getBoolean("sync.pull.enabled", true));
+        CheckBox onExit = new CheckBox(messages.get("sync.settings.onExit"));
+        onExit.setSelected(context.settingsService().getBoolean("sync.on_exit", false));
+        ComboBox<String> interval = new ComboBox<>();
+        interval.getItems().addAll("0", "1", "5", "10", "30", "60");
+        interval.setValue(context.settingsService().get("sync.interval_minutes", "10"));
+        int row = 0;
+        grid.add(new Label(messages.get("sync.settings.host")), 0, row); grid.add(host, 1, row++);
+        grid.add(new Label(messages.get("sync.settings.port")), 0, row); grid.add(port, 1, row++);
+        grid.add(new Label(messages.get("sync.settings.database")), 0, row); grid.add(database, 1, row++);
+        grid.add(new Label(messages.get("sync.settings.user")), 0, row); grid.add(user, 1, row++);
+        grid.add(new Label(messages.get("sync.settings.password")), 0, row); grid.add(password, 1, row++);
+        grid.add(new Label(messages.get("sync.settings.ssl")), 0, row); grid.add(ssl, 1, row++);
+        grid.add(new Label(messages.get("sync.settings.interval")), 0, row); grid.add(interval, 1, row++);
+        grid.add(new Label(messages.get("sync.settings.policy")), 0, row); grid.add(policy, 1, row);
+        Button save = Ui.button(messages.get("common.save"), FontAwesomeSolid.SAVE, "primary-button");
+        save.setOnAction(event -> {
+            context.settingsService().set("sync.pg.host", host.getText());
+            context.settingsService().set("sync.pg.port", port.getText());
+            context.settingsService().set("sync.pg.database", database.getText());
+            context.settingsService().set("sync.pg.user", user.getText());
+            context.settingsService().set("sync.pg.sslmode", ssl.getValue());
+            context.settingsService().set("sync.interval_minutes", interval.getValue());
+            context.settingsService().set("sync.conflict_policy", policy.getValue());
+            context.settingsService().setBoolean("sync.enabled", enabled.isSelected());
+            context.settingsService().setBoolean("sync.pull.enabled", pull.isSelected());
+            context.settingsService().setBoolean("sync.on_exit", onExit.isSelected());
+            if (!password.getText().isBlank()) {
+                context.settingsService().set("sync.pg.password_enc",
+                        context.secretVault().encrypt(password.getText()));
+                password.clear();
+            }
+            Ui.success(window(), messages.get("settings.saved"), messages.get("sync.settings.saved"));
+        });
+        Button check = Ui.button(messages.get("sync.check"), FontAwesomeSolid.PLUG, "secondary-button");
+        check.setOnAction(event -> {
+            var result = context.syncService().checkConnection();
+            Ui.info(window(), messages.get("sync.check"),
+                    result.online() ? messages.get("sync.settings.online")
+                            : messages.get("sync.settings.offline"));
+        });
+        Button disable = Ui.button(messages.get("sync.settings.disable"), FontAwesomeSolid.POWER_OFF,
+                "secondary-button");
+        disable.setOnAction(event -> {
+            context.settingsService().setBoolean("sync.enabled", false);
+            Ui.info(window(), messages.get("sync.settings.disable"), messages.get("sync.settings.disabled"));
+        });
+        card.getChildren().addAll(title, grid, new HBox(8, save, check, disable), enabled, pull, onExit);
+        return card;
     }
 
     private Node aboutCard() {

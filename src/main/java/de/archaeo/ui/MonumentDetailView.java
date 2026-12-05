@@ -16,6 +16,8 @@ import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Tab;
+import javafx.scene.control.ContextMenu;
+import javafx.scene.control.MenuItem;
 import javafx.scene.control.TabPane;
 import javafx.scene.control.TableView;
 import javafx.scene.layout.BorderPane;
@@ -23,6 +25,10 @@ import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
+import javafx.scene.layout.FlowPane;
+import javafx.scene.image.Image;
+import javafx.scene.image.ImageView;
+import javafx.stage.FileChooser;
 import org.kordamp.ikonli.fontawesome5.FontAwesomeSolid;
 
 import java.awt.Desktop;
@@ -35,6 +41,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.nio.file.Path;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
@@ -161,6 +168,7 @@ public final class MonumentDetailView extends BorderPane {
                 tab(messages.get("detail.tab.excavations"), rowsTable(EntityType.EXCAVATION, data.excavations())),
                 tab(messages.get("detail.tab.artifacts"), rowsTable(EntityType.ARTIFACT, data.artifacts())),
                 tab(messages.get("detail.tab.map"), mapTab(data.row())),
+                tab(messages.get("detail.tab.photos"), photosTab(data.row())),
                 tab(messages.get("detail.tab.history"), historyTable(data.history()))
         );
         VBox.setVgrow(tabs, Priority.ALWAYS);
@@ -184,6 +192,125 @@ public final class MonumentDetailView extends BorderPane {
         Label badge = new Label(source);
         badge.getStyleClass().add("source-badge");
         return badge;
+    }
+
+    private Node photosTab(CrudRow row) {
+        long id = ((Number) row.get("monument_id")).longValue();
+        de.archaeo.service.PhotoService photos = context.photoService(session);
+        VBox box = new VBox(12);
+        box.setPadding(new Insets(18));
+        box.getStyleClass().add("content-card");
+        FlowPane grid = new FlowPane(12, 12);
+        Label empty = new Label(messages.get("photo.empty"));
+        empty.getStyleClass().add("muted");
+        Runnable[] reload = new Runnable[1];
+        reload[0] = () -> {
+            grid.getChildren().clear();
+            List<de.archaeo.service.PhotoService.Photo> list = photos.list("monument", id);
+            if (list.isEmpty()) {
+                grid.getChildren().add(empty);
+            }
+            for (de.archaeo.service.PhotoService.Photo photo : list) {
+                VBox cell = new VBox(4);
+                ImageView view = new ImageView();
+                view.setFitWidth(170);
+                view.setFitHeight(110);
+                view.setPreserveRatio(true);
+                try {
+                    view.setImage(new Image(Path.of(photo.thumbPath()).toUri().toString(), true));
+                } catch (RuntimeException ignored) {
+                    // Битое превью не должно ломать вкладку.
+                }
+                Label caption = new Label(photo.caption() == null || photo.caption().isBlank()
+                        ? photo.filePath().substring(photo.filePath().lastIndexOf('/') + 1)
+                        : photo.caption());
+                caption.getStyleClass().add("muted");
+                if (photo.cover()) {
+                    caption.setText("★ " + caption.getText());
+                }
+                cell.getChildren().addAll(view, caption);
+                cell.setOnMouseClicked(event -> {
+                    if (event.getButton() == javafx.scene.input.MouseButton.PRIMARY) {
+                        Ui.previewImage(getScene() == null ? null : getScene().getWindow(),
+                                photo.filePath(), messages);
+                    }
+                });
+                ContextMenu menu = new ContextMenu();
+                MenuItem cover = new MenuItem(messages.get("photo.cover"));
+                cover.setOnAction(event -> {
+                    photos.setCover(photo.id());
+                    reload[0].run();
+                });
+                MenuItem remove = new MenuItem(messages.get("photo.delete"));
+                remove.setOnAction(event -> {
+                    photos.delete(photo.id());
+                    reload[0].run();
+                });
+                menu.getItems().addAll(cover, remove);
+                cell.setOnContextMenuRequested(event -> menu.show(cell, event.getScreenX(), event.getScreenY()));
+                grid.getChildren().add(cell);
+            }
+        };
+        Button add = Ui.button(messages.get("photo.add"), FontAwesomeSolid.CAMERA, "secondary-button");
+        add.setOnAction(event -> {
+            FileChooser chooser = new FileChooser();
+            chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter(
+                    "JPG / PNG / WebP", "*.jpg", "*.jpeg", "*.png", "*.webp"));
+            List<java.io.File> files = chooser.showOpenMultipleDialog(
+                    getScene() == null ? null : getScene().getWindow());
+            if (files != null) {
+                upload(photos, "monument", id, files);
+                reload[0].run();
+            }
+        });
+        Button addFromClipboard = Ui.button(messages.get("photo.clipboard"),
+                FontAwesomeSolid.PASTE, "secondary-button");
+        addFromClipboard.setOnAction(event -> {
+            javafx.scene.image.Image image = javafx.scene.input.Clipboard.getSystemClipboard().getImage();
+            if (image == null) {
+                return;
+            }
+            try {
+                Path temp = java.nio.file.Files.createTempFile("archaeo-clip-", ".png");
+                java.awt.image.BufferedImage buffered = javafx.embed.swing.SwingFXUtils.fromFXImage(image, null);
+                javax.imageio.ImageIO.write(buffered, "png", temp.toFile());
+                upload(photos, "monument", id, List.of(temp.toFile()));
+                java.nio.file.Files.deleteIfExists(temp);
+                reload[0].run();
+            } catch (java.io.IOException e) {
+                Ui.error(getScene() == null ? null : getScene().getWindow(),
+                        messages.get("photo.add"), e.getMessage(), e);
+            }
+        });
+        box.getChildren().addAll(new HBox(8, add, addFromClipboard), grid);
+        box.setOnDragOver(event -> {
+            if (event.getDragboard().hasFiles()) {
+                event.acceptTransferModes(javafx.scene.input.TransferMode.COPY);
+            }
+            event.consume();
+        });
+        box.setOnDragDropped(event -> {
+            if (event.getDragboard().hasFiles()) {
+                upload(photos, "monument", id, event.getDragboard().getFiles());
+                reload[0].run();
+                event.setDropCompleted(true);
+            }
+            event.consume();
+        });
+        reload[0].run();
+        return box;
+    }
+
+    private void upload(de.archaeo.service.PhotoService photos, String entity, long id,
+                        List<java.io.File> files) {
+        for (java.io.File file : files) {
+            try {
+                photos.add(entity, id, file.toPath(), null);
+            } catch (RuntimeException e) {
+                Ui.error(getScene() == null ? null : getScene().getWindow(),
+                        messages.get("photo.add"), e.getMessage(), e);
+            }
+        }
     }
 
     private Tab tab(String title, Node node) {
@@ -282,10 +409,13 @@ public final class MonumentDetailView extends BorderPane {
             box.getChildren().add(new Label(messages.get("detail.noCoordinates")));
             return box;
         }
-        javafx.scene.web.WebView map = new javafx.scene.web.WebView();
-        map.setPrefHeight(420);
-        map.getEngine().loadContent(MapAssets.simpleMapHtml(lat, lon,
-                Ui.text(row.get("name")), messages.isRussian()));
+        de.archaeo.ui.map.StaticMapCanvas map = new de.archaeo.ui.map.StaticMapCanvas();
+        map.setHeight(420);
+        map.widthProperty().bind(box.widthProperty().subtract(36));
+        map.setMarkers(List.of(new de.archaeo.ui.map.MapMarker(monumentId,
+                Ui.text(row.get("name")), lat, lon,
+                Ui.text(row.get("site_type")), "", Ui.text(row.get("district")))));
+        map.setSelectedId(monumentId);
         Button external = Ui.button(messages.get("detail.openOsm"), FontAwesomeSolid.EXTERNAL_LINK_ALT,
                 "secondary-button");
         external.setOnAction(event -> openOsm(lat, lon));

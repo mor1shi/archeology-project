@@ -3,6 +3,8 @@ package de.archaeo.db;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import de.archaeo.config.AppConfig;
+import de.archaeo.security.SecretVault;
+import de.archaeo.service.SettingsService;
 import de.archaeo.domain.meta.EntityType;
 import de.archaeo.domain.meta.FieldDef;
 import de.archaeo.security.AuthSession;
@@ -25,6 +27,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import javafx.beans.property.ReadOnlyObjectProperty;
+import javafx.beans.property.ReadOnlyObjectWrapper;
 
 /**
  * Очередь изменений SQLite и отправка в PostgreSQL.
@@ -45,13 +49,60 @@ public final class SyncService {
     private final DataSourceFactory dataSources;
     private final DatabaseKind activeKind;
     private final AuthSession session;
+    private final SettingsService settings;
+    private final SecretVault vault;
+    private final ReadOnlyObjectWrapper<SyncStatus> status =
+            new ReadOnlyObjectWrapper<>(SyncStatus.DISABLED);
+    private volatile Instant lastCheck;
+    private volatile Instant lastSuccess;
+    private volatile Instant nextCheck;
+    private volatile String lastError;
 
     public SyncService(AppConfig config, DataSourceFactory dataSources, DatabaseKind activeKind,
                        AuthSession session) {
+        this(config, dataSources, activeKind, session, null, null);
+    }
+
+    public SyncService(AppConfig config, DataSourceFactory dataSources, DatabaseKind activeKind,
+                       AuthSession session, SettingsService settings, SecretVault vault) {
         this.config = config;
         this.dataSources = dataSources;
         this.activeKind = activeKind;
         this.session = session;
+        this.settings = settings;
+        this.vault = vault;
+    }
+
+    private java.sql.Connection openPostgres() throws SQLException {
+        if (settings != null) {
+            String host = settings.get("sync.pg.host", "localhost");
+            String port = settings.get("sync.pg.port", "5432");
+            String database = settings.get("sync.pg.database", "archaeo");
+            String user = settings.get("sync.pg.user", "archaeo");
+            String encoded = settings.get("sync.pg.password_enc", "");
+            String password = "";
+            if (vault != null && encoded != null && !encoded.isBlank()) {
+                try {
+                    password = vault.decrypt(encoded);
+                } catch (RuntimeException e) {
+                    throw new SQLException("Не удалось расшифровать пароль PostgreSQL", e);
+                }
+            }
+            if ((password == null || password.isBlank()) && config.postgres() != null) {
+                password = config.postgres().password();
+            }
+            String ssl = settings.get("sync.pg.sslmode", "disable");
+            String url = "jdbc:postgresql://" + host + ":" + port + "/" + database
+                    + "?sslmode=" + ssl + "&connectTimeout=3&socketTimeout=10&loginTimeout=3";
+            java.util.Properties props = new java.util.Properties();
+            props.setProperty("user", user);
+            props.setProperty("password", password == null ? "" : password);
+            return java.sql.DriverManager.getConnection(url, props);
+        }
+        if (!dataSources.postgresConfigured()) {
+            throw new SQLException("PostgreSQL не настроен");
+        }
+        return openPostgres();
     }
 
     public void record(String entity, Object entityId, String op, Map<String, Object> payload,
@@ -67,8 +118,8 @@ public final class SyncService {
         String syncUuid = payload == null ? null : string(payload.get("sync_uuid"));
         String status = activeKind == DatabaseKind.POSTGRES ? "synced" : "pending";
         String sql = "INSERT INTO sync_queue (event_id, entity, entity_id, entity_uuid, op, payload, "
-                + "base_version, device_id, user_id, created_at, status, attempts) "
-                + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)";
+                + "base_version, base_row_version, device_id, user_id, created_at, status, attempts) "
+                + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)";
         try (Connection connection = dataSources.sqliteDataSource().getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setString(1, UUID.randomUUID().toString());
@@ -78,14 +129,15 @@ public final class SyncService {
             statement.setString(5, op);
             statement.setString(6, json);
             statement.setInt(7, baseVersion);
-            statement.setString(8, "desktop");
+            statement.setInt(8, baseVersion);
+            statement.setString(9, "desktop");
             if (session == null) {
-                statement.setNull(9, java.sql.Types.INTEGER);
+                statement.setNull(10, java.sql.Types.INTEGER);
             } else {
-                statement.setInt(9, session.userId());
+                statement.setInt(10, session.userId());
             }
-            statement.setString(10, Instant.now().toString());
-            statement.setString(11, status);
+            statement.setString(11, Instant.now().toString());
+            statement.setString(12, status);
             statement.executeUpdate();
         } catch (SQLException e) {
             log.warn("Не удалось записать событие синхронизации: {}", e.getMessage());
@@ -94,7 +146,7 @@ public final class SyncService {
 
     public List<QueueItem> queue(String status, int limit) {
         String sql = "SELECT queue_id, event_id, entity, entity_id, entity_uuid, op, payload, "
-                + "base_version, created_at, status, attempts, last_error FROM sync_queue "
+                + "COALESCE(base_row_version, base_version, 0), created_at, status, attempts, last_error FROM sync_queue "
                 + (status == null || status.isBlank() ? "" : "WHERE status = ? ")
                 + "ORDER BY created_at LIMIT ?";
         try (Connection connection = dataSources.sqliteDataSource().getConnection();
@@ -130,10 +182,10 @@ public final class SyncService {
         }
     }
 
-    public long conflictCount() {
+    public long failedCount() {
         try (Connection connection = dataSources.sqliteDataSource().getConnection();
              PreparedStatement statement = connection.prepareStatement(
-                     "SELECT COUNT(*) FROM sync_queue WHERE status = 'conflict'");
+                     "SELECT COUNT(*) FROM sync_queue WHERE status = 'failed'");
              ResultSet rs = statement.executeQuery()) {
             return rs.next() ? rs.getLong(1) : 0;
         } catch (SQLException e) {
@@ -141,9 +193,144 @@ public final class SyncService {
         }
     }
 
+    public long conflictCount() {
+        try (Connection connection = dataSources.sqliteDataSource().getConnection();
+             PreparedStatement statement = connection.prepareStatement(
+                     "SELECT COUNT(*) FROM sync_conflict WHERE resolved_at IS NULL");
+             ResultSet rs = statement.executeQuery()) {
+            return rs.next() ? rs.getLong(1) : 0;
+        } catch (SQLException e) {
+            return 0;
+        }
+    }
+
+    public ReadOnlyObjectProperty<SyncStatus> statusProperty() {
+        return status.getReadOnlyProperty();
+    }
+
+    public SyncStatus status() {
+        return status.get();
+    }
+
+    public Instant lastCheck() {
+        return lastCheck;
+    }
+
+    public Instant lastSuccess() {
+        return lastSuccess;
+    }
+
+    public Instant nextCheck() {
+        return nextCheck;
+    }
+
+    public String lastError() {
+        return lastError;
+    }
+
+    public boolean dataSourceAvailable() {
+        try (Connection connection = openPostgres()) {
+            return connection.isValid(3);
+        } catch (SQLException e) {
+            return false;
+        }
+    }
+
+    public void markDisabled() {
+        status.set(SyncStatus.DISABLED);
+    }
+
+    public ConnectionCheck checkConnection() {
+        lastCheck = Instant.now();
+        try {
+            if (!dataSourceAvailable()) {
+                status.set(SyncStatus.OFFLINE);
+                lastError = "PostgreSQL недоступен";
+                return new ConnectionCheck(false, null, lastError);
+            }
+            status.set(pendingCount() > 0 ? SyncStatus.PENDING : SyncStatus.ONLINE_IDLE);
+            lastError = null;
+            return new ConnectionCheck(true, null, null);
+        } catch (RuntimeException e) {
+            lastError = e.getMessage();
+            status.set(SyncStatus.ERROR);
+            return new ConnectionCheck(false, null, lastError);
+        }
+    }
+
+    /** Полный цикл: проверка связи и отправка очереди. */
+    public PushReport runCycle(String trigger) {
+        if (status.get() == SyncStatus.SYNCING) {
+            return new PushReport(0, 0, 0, "Синхронизация уже выполняется");
+        }
+        status.set(SyncStatus.SYNCING);
+        Instant started = Instant.now();
+        int pushed = 0;
+        int conflicts = 0;
+        int failed = 0;
+        String error = null;
+        try {
+            ConnectionCheck check = checkConnection();
+            if (!check.online()) {
+                status.set(SyncStatus.OFFLINE);
+                return new PushReport(0, 0, 0, check.error());
+            }
+            PushReport report = push();
+            pushed = report.applied();
+            conflicts = report.conflicts();
+            failed = report.failed();
+            error = report.error();
+            lastSuccess = Instant.now();
+            status.set(conflicts > 0 ? SyncStatus.CONFLICT
+                    : failed > 0 ? SyncStatus.ERROR
+                    : pendingCount() > 0 ? SyncStatus.PENDING : SyncStatus.ONLINE_IDLE);
+        } catch (RuntimeException e) {
+            error = e.getMessage();
+            lastError = error;
+            status.set(SyncStatus.ERROR);
+        }
+        recordRun(started, trigger, pushed, 0, conflicts, failed, error);
+        return new PushReport(pushed, conflicts, failed, error);
+    }
+
+    private void recordRun(Instant started, String trigger, int pushed, int pulled,
+                           int conflicts, int failed, String error) {
+        String sql = "INSERT INTO sync_run (started_at, finished_at, trigger, result, pushed, "
+                + "pulled, conflicts, failed, error) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
+        try (Connection connection = dataSources.sqliteDataSource().getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, started.toString());
+            statement.setString(2, Instant.now().toString());
+            statement.setString(3, trigger);
+            statement.setString(4, error == null ? "success" : "error");
+            statement.setInt(5, pushed);
+            statement.setInt(6, pulled);
+            statement.setInt(7, conflicts);
+            statement.setInt(8, failed);
+            statement.setString(9, error);
+            statement.executeUpdate();
+        } catch (SQLException e) {
+            log.debug("Не удалось записать sync_run: {}", e.getMessage());
+        }
+        try (Connection connection = dataSources.sqliteDataSource().getConnection();
+             PreparedStatement statement = connection.prepareStatement(
+                     "UPDATE sync_state SET status = ?, last_check_at = ?, last_success_at = ?, "
+                             + "last_error = ?, pending_count = ?, updated_at = ? WHERE id = 1")) {
+            statement.setString(1, status.get().name());
+            statement.setString(2, lastCheck == null ? null : lastCheck.toString());
+            statement.setString(3, lastSuccess == null ? null : lastSuccess.toString());
+            statement.setString(4, error);
+            statement.setInt(5, (int) pendingCount());
+            statement.setString(6, Instant.now().toString());
+            statement.executeUpdate();
+        } catch (SQLException e) {
+            log.debug("Не удалось записать sync_state: {}", e.getMessage());
+        }
+    }
+
     /** Пробует отправить pending-события в PostgreSQL; возвращает число применённых. */
     public PushReport push() {
-        if (!dataSources.postgresAvailable()) {
+        if (!dataSourceAvailable()) {
             return new PushReport(0, 0, 0, "PostgreSQL недоступен");
         }
         List<QueueItem> pending = queue("pending", 1000);
@@ -159,6 +346,7 @@ public final class SyncService {
                     continue;
                 }
                 if (hasConflict(item, type)) {
+                    recordConflict(item);
                     mark(item.queueId(), "conflict", "Версия на сервере новее");
                     conflicts++;
                     continue;
@@ -222,7 +410,7 @@ public final class SyncService {
         }
         List<Map<String, Object>> rows = new ArrayList<>();
         String select = "SELECT * FROM " + type.table();
-        try (Connection source = dataSources.postgresDataSource().getConnection();
+        try (Connection source = openPostgres();
              PreparedStatement statement = source.prepareStatement(select);
              ResultSet rs = statement.executeQuery()) {
             while (rs.next()) {
@@ -252,12 +440,54 @@ public final class SyncService {
         return copied;
     }
 
+    private void applyUser(QueueItem item) throws SQLException {
+        Map<String, Object> payload = item.payload();
+        String sql = "INSERT INTO app_user (login, password_hash, email, full_name, role_id, "
+                + "is_active, is_blocked, failed_attempts, must_change_password, sync_uuid, row_version, created_at) "
+                + "VALUES (?, ?, ?, ?, (SELECT role_id FROM role WHERE code = ?), ?, ?, 0, 0, ?, 1, "
+                + "CURRENT_TIMESTAMP) "
+                + "ON CONFLICT (sync_uuid) DO UPDATE SET login = excluded.login, "
+                + "password_hash = excluded.password_hash, email = excluded.email, "
+                + "full_name = excluded.full_name, role_id = excluded.role_id, "
+                + "is_active = excluded.is_active, is_blocked = excluded.is_blocked, "
+                + "row_version = app_user.row_version + 1";
+        try (Connection connection = openPostgres();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, String.valueOf(payload.get("login")));
+            statement.setString(2, String.valueOf(payload.get("password_hash")));
+            statement.setString(3, payload.get("email") == null ? null : String.valueOf(payload.get("email")));
+            statement.setString(4, payload.get("full_name") == null ? null : String.valueOf(payload.get("full_name")));
+            statement.setString(5, payload.get("role_code") == null ? "guest" : String.valueOf(payload.get("role_code")));
+            statement.setBoolean(6, !Boolean.FALSE.equals(payload.get("is_active")));
+            statement.setBoolean(7, Boolean.TRUE.equals(payload.get("is_blocked")));
+            statement.setString(8, String.valueOf(payload.get("sync_uuid")));
+            statement.executeUpdate();
+        }
+    }
+
+    private void recordConflict(QueueItem item) {
+        String sql = "INSERT INTO sync_conflict (queue_id, entity, entity_uuid, local_json, "
+                + "server_json, detected_at) VALUES (?, ?, ?, ?, ?, ?)";
+        try (Connection connection = dataSources.sqliteDataSource().getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setLong(1, item.queueId());
+            statement.setString(2, item.entity());
+            statement.setString(3, item.entityUuid());
+            statement.setString(4, JSON.writeValueAsString(item.payload()));
+            statement.setString(5, "{}");
+            statement.setString(6, Instant.now().toString());
+            statement.executeUpdate();
+        } catch (SQLException | com.fasterxml.jackson.core.JsonProcessingException e) {
+            log.debug("Не удалось записать конфликт: {}", e.getMessage());
+        }
+    }
+
     private boolean hasConflict(QueueItem item, EntityType type) throws SQLException {
         if (item.entityUuid() == null) {
             return false;
         }
         String sql = "SELECT row_version FROM " + type.table() + " WHERE sync_uuid = ?";
-        try (Connection connection = dataSources.postgresDataSource().getConnection();
+        try (Connection connection = openPostgres();
              PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setString(1, item.entityUuid());
             try (ResultSet rs = statement.executeQuery()) {
@@ -267,7 +497,7 @@ public final class SyncService {
     }
 
     private void apply(QueueItem item, EntityType type) throws SQLException {
-        try (Connection connection = dataSources.postgresDataSource().getConnection()) {
+        try (Connection connection = openPostgres()) {
             connection.setAutoCommit(false);
             try {
                 Map<String, Object> payload = item.payload();
@@ -291,7 +521,7 @@ public final class SyncService {
     }
 
     private void merge(QueueItem item, EntityType type) throws SQLException {
-        try (Connection connection = dataSources.postgresDataSource().getConnection()) {
+        try (Connection connection = openPostgres()) {
             connection.setAutoCommit(false);
             try {
                 String select = "SELECT * FROM " + type.table() + " WHERE sync_uuid = ?";
@@ -513,6 +743,9 @@ public final class SyncService {
 
     private static String string(Object value) {
         return value == null || String.valueOf(value).isBlank() ? null : String.valueOf(value);
+    }
+
+    public record ConnectionCheck(boolean online, String schemaVersion, String error) {
     }
 
     public enum Resolution {

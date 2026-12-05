@@ -16,3 +16,4 @@ local.properties
 .DS_Store
 .local-data/
 .local-data-online/
+hs_err_pid*.log

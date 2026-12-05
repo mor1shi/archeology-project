@@ -48,17 +48,17 @@ class AuthServiceTest {
         try (AppContext context = context("accounts")) {
             AuthService auth = context.authService();
 
-            LoginOutcome adminOutcome = auth.login("admin", "Admin#2026".toCharArray(), false);
+            LoginOutcome adminOutcome = auth.login("admin", "admin".toCharArray(), false);
             assertThat(adminOutcome).isInstanceOf(LoginOutcome.Success.class);
             AuthSession admin = ((LoginOutcome.Success) adminOutcome).session();
             assertThat(admin.permissions()).hasSize(42);
             assertThat(admin.can("admin.panel")).isTrue();
             assertThat(admin.can("users.manage")).isTrue();
-            assertThat(admin.mustChangePassword()).isTrue();
+            assertThat(admin.mustChangePassword()).isFalse();
             assertThat(admin.roleCode()).isEqualTo("admin");
             assertThat(new PermissionGuard(admin).can("cache.manage")).isTrue();
 
-            LoginOutcome managerOutcome = auth.login("manager", "Manager#2026".toCharArray(), false);
+            LoginOutcome managerOutcome = auth.login("manager", "manager".toCharArray(), false);
             AuthSession manager = ((LoginOutcome.Success) managerOutcome).session();
             assertThat(manager.permissions()).hasSize(38);
             assertThat(manager.can("import")).isTrue();
@@ -66,7 +66,7 @@ class AuthServiceTest {
             assertThat(manager.can("api.sync")).isTrue();
             assertThat(manager.can("admin.panel")).isFalse();
 
-            LoginOutcome operatorOutcome = auth.login("operator", "Operator#2026".toCharArray(), false);
+            LoginOutcome operatorOutcome = auth.login("operator", "operator".toCharArray(), false);
             AuthSession operator = ((LoginOutcome.Success) operatorOutcome).session();
             assertThat(operator.permissions()).hasSize(22);
             assertThat(operator.can("entity.monument.create")).isTrue();
@@ -74,7 +74,7 @@ class AuthServiceTest {
             assertThat(operator.can("entity.monument.delete")).isFalse();
             assertThat(operator.can("import")).isFalse();
 
-            LoginOutcome guestOutcome = auth.login("guest", "Guest#2026".toCharArray(), false);
+            LoginOutcome guestOutcome = auth.login("guest", "guest".toCharArray(), false);
             AuthSession guest = ((LoginOutcome.Success) guestOutcome).session();
             assertThat(guest.permissions()).hasSize(7);
             assertThat(guest.can("entity.monument.read")).isTrue();
@@ -101,7 +101,7 @@ class AuthServiceTest {
             LoginOutcome fifth = auth.login("manager", "wrong-password".toCharArray(), false);
             assertThat(((LoginOutcome.Failure) fifth).reason()).isEqualTo(LoginOutcome.Reason.LOCKED);
 
-            LoginOutcome whileLocked = auth.login("manager", "Manager#2026".toCharArray(), false);
+            LoginOutcome whileLocked = auth.login("manager", "manager".toCharArray(), false);
             assertThat(((LoginOutcome.Failure) whileLocked).reason()).isEqualTo(LoginOutcome.Reason.LOCKED);
             assertThat(((LoginOutcome.Failure) whileLocked).lockedSeconds()).isGreaterThan(0);
 
@@ -122,7 +122,7 @@ class AuthServiceTest {
     void passwordChangeEnforcesPolicyAndNewPasswordWorks() {
         try (AppContext context = context("password")) {
             AuthService auth = context.authService();
-            LoginOutcome initial = auth.login("admin", "Admin#2026".toCharArray(), false);
+            LoginOutcome initial = auth.login("admin", "admin".toCharArray(), false);
             AuthSession session = ((LoginOutcome.Success) initial).session();
 
             PasswordChangeResult wrong = auth.changePassword(session.userId(),
@@ -130,16 +130,16 @@ class AuthServiceTest {
             assertThat(wrong).isEqualTo(PasswordChangeResult.CURRENT_PASSWORD_WRONG);
 
             PasswordChangeResult weak = auth.changePassword(session.userId(),
-                    "Admin#2026".toCharArray(), "short".toCharArray());
+                    "admin".toCharArray(), "abc".toCharArray());
             assertThat(weak).isEqualTo(PasswordChangeResult.WEAK_PASSWORD);
 
             PasswordChangeResult success = auth.changePassword(session.userId(),
-                    "Admin#2026".toCharArray(), "Changed#2026".toCharArray());
+                    "admin".toCharArray(), "Changed#2026".toCharArray());
             assertThat(success).isEqualTo(PasswordChangeResult.SUCCESS);
             assertThat(auth.currentSession()).isNotNull();
             assertThat(auth.currentSession().mustChangePassword()).isFalse();
 
-            assertThat(auth.login("admin", "Admin#2026".toCharArray(), false))
+            assertThat(auth.login("admin", "admin".toCharArray(), false))
                     .isInstanceOf(LoginOutcome.Failure.class);
             LoginOutcome changed = auth.login("admin", "Changed#2026".toCharArray(), false);
             assertThat(changed).isInstanceOf(LoginOutcome.Success.class);
@@ -163,7 +163,7 @@ class AuthServiceTest {
             });
 
             AuthService auth = context.authService();
-            LoginOutcome first = auth.login("manager", "Manager#2026".toCharArray(), false);
+            LoginOutcome first = auth.login("manager", "manager".toCharArray(), false);
             assertThat(first).isInstanceOf(LoginOutcome.TotpRequired.class);
             LoginOutcome.TotpRequired required = (LoginOutcome.TotpRequired) first;
 

@@ -13,7 +13,7 @@ import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
-import javafx.scene.control.PasswordField;
+import de.archaeo.ui.component.PasswordInput;
 import javafx.scene.layout.VBox;
 import javafx.stage.Window;
 
@@ -37,11 +37,11 @@ public final class PasswordChangeDialog {
         hint.setMaxWidth(Double.MAX_VALUE);
         hint.getStyleClass().add("muted");
 
-        PasswordField current = new PasswordField();
+        PasswordInput current = new PasswordInput(messages);
         current.setPromptText(messages.get("login.change.current"));
-        PasswordField replacement = new PasswordField();
+        PasswordInput replacement = new PasswordInput(messages);
         replacement.setPromptText(messages.get("login.change.new"));
-        PasswordField confirmation = new PasswordField();
+        PasswordInput confirmation = new PasswordInput(messages);
         confirmation.setPromptText(messages.get("login.change.confirm"));
 
         Label error = new Label();

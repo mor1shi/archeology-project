@@ -49,7 +49,12 @@ public final class SyncView extends BorderPane {
     private final TableView<ApiCacheService.SourceStats> cacheTable = new TableView<>();
     private final Label pendingValue = new Label("0");
     private final Label conflictValue = new Label("0");
+    private final Label errorValue = new Label("0");
     private final Label cacheValue = new Label("0");
+    private final Label statusValue = new Label("—");
+    private final Label lastCheckValue = new Label("—");
+    private final Label nextCheckValue = new Label("—");
+    private final ComboBox<String> interval = new ComboBox<>();
     private final ProgressIndicator busy = new ProgressIndicator();
     private final ComboBox<EntityType> replicaEntity = new ComboBox<>();
 
@@ -61,23 +66,40 @@ public final class SyncView extends BorderPane {
         this.cache = context.apiCacheService();
         VBox content = new VBox(14);
         content.setPadding(new Insets(0));
-        content.getChildren().addAll(stats(), toolbar(), queueTable, replicaBar(), cacheCard());
+        content.getChildren().addAll(statusCard(), stats(), toolbar(), queueTable, replicaBar(), cacheCard());
         ScrollPaneBox.wrap(this, content);
         buildTables();
         refresh();
+        javafx.animation.Timeline countdown = new javafx.animation.Timeline(
+                new javafx.animation.KeyFrame(javafx.util.Duration.seconds(1), event -> updateCountdown()));
+        countdown.setCycleCount(javafx.animation.Animation.INDEFINITE);
+        countdown.play();
+    }
+
+    private Node statusCard() {
+        VBox card = new VBox(4,
+                statusValue,
+                lastCheckValue,
+                nextCheckValue);
+        card.getStyleClass().add("content-card");
+        statusValue.getStyleClass().add("card-heading");
+        lastCheckValue.getStyleClass().add("muted");
+        nextCheckValue.getStyleClass().add("muted");
+        return card;
     }
 
     private Node stats() {
         HBox row = new HBox(12);
         row.getChildren().addAll(stat(messages.get("sync.pending"), pendingValue, FontAwesomeSolid.CLOCK),
+                stat(messages.get("sync.errors"), errorValue, FontAwesomeSolid.TIMES_CIRCLE),
                 stat(messages.get("sync.conflicts"), conflictValue, FontAwesomeSolid.EXCLAMATION_TRIANGLE),
-                stat(messages.get("sync.cache"), cacheValue, FontAwesomeSolid.DATABASE));
+                stat(messages.get("sync.received"), cacheValue, FontAwesomeSolid.DATABASE));
         row.getChildren().forEach(node -> HBox.setHgrow(node, Priority.ALWAYS));
         return row;
     }
 
     private Node stat(String title, Label value, FontAwesomeSolid icon) {
-        HBox card = new HBox(12, Ui.icon(icon, 20), new VBox(2, new Label(title), value));
+        HBox card = new HBox(16, Ui.icon(icon, 20), new VBox(2, new Label(title), value));
         card.getStyleClass().add("stat-card");
         card.setAlignment(Pos.CENTER_LEFT);
         card.setMaxWidth(Double.MAX_VALUE);
@@ -86,19 +108,30 @@ public final class SyncView extends BorderPane {
     }
 
     private Node toolbar() {
-        HBox toolbar = Ui.toolbar(
-                Ui.button(messages.get("sync.push"), FontAwesomeSolid.CLOUD_UPLOAD_ALT, "primary-button"),
-                Ui.button(messages.get("sync.retry"), FontAwesomeSolid.REDO, "secondary-button"),
-                Ui.button(messages.get("sync.resolve"), FontAwesomeSolid.HANDSHAKE, "secondary-button"),
-                Ui.button(messages.get("sync.clearCache"), FontAwesomeSolid.ERASER, "secondary-button"),
-                Ui.spacer(), busy);
+        interval.getItems().addAll("0", "1", "5", "10", "30", "60");
+        interval.setValue(context.settingsService().get("sync.interval_minutes", "10"));
+        interval.valueProperty().addListener((observable, oldValue, newValue) -> {
+            if (newValue != null) {
+                context.settingsService().set("sync.interval_minutes", newValue);
+            }
+        });
+        Button check = Ui.button(messages.get("sync.check"), FontAwesomeSolid.PLUG, "secondary-button");
+        Button now = Ui.button(messages.get("sync.now"), FontAwesomeSolid.SYNC_ALT, "primary-button");
+        Button retry = Ui.button(messages.get("sync.retry"), FontAwesomeSolid.REDO, "secondary-button");
+        Button resolve = Ui.button(messages.get("sync.resolve"), FontAwesomeSolid.HANDSHAKE, "secondary-button");
+        Button cancel = Ui.button(messages.get("sync.cancel"), FontAwesomeSolid.BAN, "secondary-button");
+        cancel.setDisable(true);
+        Button clear = Ui.button(messages.get("sync.clearCache"), FontAwesomeSolid.ERASER, "secondary-button");
+        check.setOnAction(event -> check());
+        now.setOnAction(event -> push());
+        retry.setOnAction(event -> retry());
+        resolve.setOnAction(event -> resolve());
+        clear.setOnAction(event -> clearCache());
+        HBox first = Ui.toolbar(check, now, Ui.spacer(), interval, busy);
+        HBox second = Ui.toolbar(retry, resolve, cancel, clear, Ui.spacer());
         busy.setVisible(false);
         busy.setPrefSize(22, 22);
-        ((Button) toolbar.getChildren().get(0)).setOnAction(event -> push());
-        ((Button) toolbar.getChildren().get(1)).setOnAction(event -> retry());
-        ((Button) toolbar.getChildren().get(2)).setOnAction(event -> resolve());
-        ((Button) toolbar.getChildren().get(3)).setOnAction(event -> clearCache());
-        return toolbar;
+        return new VBox(8, first, second);
     }
 
     private Node replicaBar() {
@@ -163,23 +196,80 @@ public final class SyncView extends BorderPane {
         return card;
     }
 
+    private void updateCountdown() {
+        int minutes;
+        try {
+            minutes = Integer.parseInt(context.settingsService().get("sync.interval_minutes", "10"));
+        } catch (NumberFormatException e) {
+            minutes = 10;
+        }
+        Instant last = sync.lastCheck();
+        if (minutes <= 0 || last == null || sync.status() == de.archaeo.db.SyncStatus.DISABLED) {
+            nextCheckValue.setText(messages.get("sync.next.disabled"));
+            return;
+        }
+        long seconds = Math.max(0, minutes * 60L - java.time.Duration.between(last, Instant.now()).toSeconds());
+        nextCheckValue.setText(messages.format("sync.next",
+                String.format(java.util.Locale.ROOT, "%02d:%02d", seconds / 60, seconds % 60)));
+    }
+
     private void refresh() {
         busy.setVisible(true);
         Task<Data> task = new Task<>() {
             @Override
             protected Data call() {
-                return new Data(sync.queue(null, 1000), sync.pendingCount(), sync.conflictCount(),
-                        cache.stats());
+                return new Data(sync.queue(null, 1000), sync.pendingCount(), sync.failedCount(),
+                        sync.conflictCount(), cache.stats(), sync.status(), sync.lastCheck());
             }
         };
         task.setOnSucceeded(event -> {
             Data data = task.getValue();
             queue.setAll(data.queue());
             pendingValue.setText(String.valueOf(data.pending()));
+            errorValue.setText(String.valueOf(data.errors()));
             conflictValue.setText(String.valueOf(data.conflicts()));
             cacheValue.setText(String.valueOf(data.stats().total()));
+            statusValue.setText(statusText(data.status()));
+            lastCheckValue.setText(messages.format("sync.lastCheck",
+                    data.lastCheck() == null ? "—" : format(data.lastCheck())));
+            interval.setValue(context.settingsService().get("sync.interval_minutes", "10"));
             cacheTable.getItems().setAll(data.stats().bySource());
             busy.setVisible(false);
+        });
+        task.setOnFailed(event -> {
+            busy.setVisible(false);
+            Ui.error(window(), messages.get("sync.error.title"), messages.get("sync.error.text"),
+                    task.getException());
+        });
+        DB.submit(task);
+    }
+
+    private String statusText(de.archaeo.db.SyncStatus status) {
+        return switch (status) {
+            case DISABLED -> messages.get("sync.status.disabled");
+            case OFFLINE -> messages.get("sync.status.offline");
+            case SYNCING -> messages.get("sync.status.syncing");
+            case PENDING -> messages.get("sync.status.pending");
+            case CONFLICT -> messages.get("sync.status.conflict");
+            case ERROR -> messages.get("sync.status.error");
+            default -> messages.get("sync.status.online");
+        };
+    }
+
+    private void check() {
+        busy.setVisible(true);
+        Task<SyncService.ConnectionCheck> task = new Task<>() {
+            @Override
+            protected SyncService.ConnectionCheck call() {
+                return sync.checkConnection();
+            }
+        };
+        task.setOnSucceeded(event -> {
+            busy.setVisible(false);
+            SyncService.ConnectionCheck check = task.getValue();
+            Ui.info(window(), messages.get("sync.check"), check.online()
+                    ? messages.get("sync.check.online") : messages.get("sync.check.offline"));
+            refresh();
         });
         task.setOnFailed(event -> {
             busy.setVisible(false);
@@ -194,7 +284,7 @@ public final class SyncView extends BorderPane {
         Task<SyncService.PushReport> task = new Task<>() {
             @Override
             protected SyncService.PushReport call() {
-                return sync.push();
+                return sync.runCycle("manual");
             }
         };
         task.setOnSucceeded(event -> {
@@ -301,8 +391,9 @@ public final class SyncView extends BorderPane {
         return getScene() == null ? null : getScene().getWindow();
     }
 
-    private record Data(java.util.List<SyncService.QueueItem> queue, long pending, long conflicts,
-                        ApiCacheService.CacheStats stats) {
+    private record Data(java.util.List<SyncService.QueueItem> queue, long pending, long errors,
+                        long conflicts, ApiCacheService.CacheStats stats,
+                        de.archaeo.db.SyncStatus status, Instant lastCheck) {
     }
 
     /** Небольшой помощник, чтобы не дублировать ScrollPane в каждом экране. */
