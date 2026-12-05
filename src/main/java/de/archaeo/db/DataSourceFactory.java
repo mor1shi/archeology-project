@@ -31,6 +31,7 @@ public final class DataSourceFactory implements AutoCloseable {
 
     private final AppConfig config;
     private final HikariDataSource sqlite;
+    private final HikariDataSource sqliteMigrations;
     private final HikariDataSource postgres;
     private volatile String lastPostgresError;
     private volatile boolean closed;
@@ -38,7 +39,10 @@ public final class DataSourceFactory implements AutoCloseable {
     public DataSourceFactory(AppConfig config) {
         this.config = config;
         prepareSqliteFile(config.sqlite().file());
-        this.sqlite = createSqlitePool(config);
+        this.sqlite = createSqlitePool(config, true, "archaeo-sqlite", config.sqlite().poolMax());
+        // Отдельный пул для Flyway: её служебная таблица хранит время в формате
+        // SQLite CURRENT_TIMESTAMP, а приложение — в ISO-8601 UTC.
+        this.sqliteMigrations = createSqlitePool(config, false, "archaeo-sqlite-migrations", 1);
         this.postgres = config.dbMode().usesPostgres() ? createPostgresPool(config) : null;
         log.info("Пулы БД инициализированы: {}", config.summary());
     }
@@ -63,22 +67,28 @@ public final class DataSourceFactory implements AutoCloseable {
         }
     }
 
-    private static HikariDataSource createSqlitePool(AppConfig config) {
+    private static HikariDataSource createSqlitePool(AppConfig config, boolean isoDates,
+                                                     String poolName, int maxPoolSize) {
         SQLiteConfig sqliteConfig = new SQLiteConfig();
         sqliteConfig.enforceForeignKeys(true);
         sqliteConfig.setJournalMode(SQLiteConfig.JournalMode.WAL);
         sqliteConfig.setSynchronous(SQLiteConfig.SynchronousMode.NORMAL);
         sqliteConfig.setBusyTimeout(config.sqlite().busyTimeoutMs());
         sqliteConfig.setTempStore(SQLiteConfig.TempStore.MEMORY);
+        if (isoDates) {
+            // Единый ISO-8601 UTC-формат совпадает с миграциями и JPA.
+            sqliteConfig.setDateClass("TEXT");
+            sqliteConfig.setDateStringFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'");
+        }
 
         SQLiteDataSource sqliteDataSource = new SQLiteDataSource(sqliteConfig);
         sqliteDataSource.setUrl("jdbc:sqlite:" + config.sqlite().file());
 
         HikariConfig hikari = new HikariConfig();
-        hikari.setPoolName("archaeo-sqlite");
+        hikari.setPoolName(poolName);
         hikari.setDataSource(sqliteDataSource);
-        hikari.setMaximumPoolSize(config.sqlite().poolMax());
-        hikari.setMinimumIdle(config.sqlite().poolMax());
+        hikari.setMaximumPoolSize(maxPoolSize);
+        hikari.setMinimumIdle(maxPoolSize);
         hikari.setConnectionTimeout(10_000);
         hikari.setValidationTimeout(5_000);
         hikari.setInitializationFailTimeout(10_000);
@@ -112,6 +122,11 @@ public final class DataSourceFactory implements AutoCloseable {
 
     public DataSource sqliteDataSource() {
         return sqlite;
+    }
+
+    /** Отдельный пул для Flyway и отката: служебные timestamp в формате SQLite. */
+    public DataSource sqliteMigrationDataSource() {
+        return sqliteMigrations;
     }
 
     public DataSource postgresDataSource() {
@@ -172,6 +187,7 @@ public final class DataSourceFactory implements AutoCloseable {
         if (postgres != null) {
             postgres.close();
         }
+        sqliteMigrations.close();
         sqlite.close();
         log.info("Пулы БД закрыты");
     }

@@ -1,12 +1,26 @@
 package de.archaeo;
 
 import de.archaeo.config.AppConfig;
+import de.archaeo.config.DbMode;
 import de.archaeo.db.DataSourceFactory;
 import de.archaeo.db.DatabaseKind;
+import de.archaeo.db.JpaFactory;
 import de.archaeo.db.MigrationService;
+import de.archaeo.repository.AuditRepository;
+import de.archaeo.repository.SessionRepository;
+import de.archaeo.repository.UserRepository;
+import de.archaeo.security.PasswordHasher;
+import de.archaeo.security.SecretVault;
+import de.archaeo.security.TotpService;
+import de.archaeo.service.AuditService;
+import de.archaeo.service.AuthService;
+import de.archaeo.service.DemoAccountInitializer;
+import de.archaeo.service.SettingsService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import javax.sql.DataSource;
+import java.nio.file.Path;
 import java.util.List;
 
 /**
@@ -22,13 +36,22 @@ public final class AppContext implements AutoCloseable {
     private final DataSourceFactory dataSources;
     private final MigrationService sqliteMigrations;
     private final MigrationService postgresMigrations;
+
+    private JpaFactory jpa;
+    private DatabaseKind activeKind;
+    private SettingsService settingsService;
+    private SecretVault secretVault;
+    private AuthService authService;
+    private AuditService auditService;
+    private DemoAccountInitializer demoAccountInitializer;
+
     private volatile StartupReport startupReport;
     private volatile boolean closed;
 
     private AppContext(AppConfig config) {
         this.config = config;
         this.dataSources = new DataSourceFactory(config);
-        this.sqliteMigrations = new MigrationService(dataSources.sqliteDataSource(), DatabaseKind.SQLITE);
+        this.sqliteMigrations = new MigrationService(dataSources.sqliteMigrationDataSource(), DatabaseKind.SQLITE);
         this.postgresMigrations = config.dbMode().usesPostgres()
                 ? new MigrationService(dataSources.postgresDataSource(), DatabaseKind.POSTGRES)
                 : null;
@@ -71,6 +94,35 @@ public final class AppContext implements AutoCloseable {
             }
         }
 
+        boolean offlineFallback = config.dbMode().usesPostgres() && !postgresReady;
+        activeKind = config.dbMode().usesPostgres() && postgresReady
+                ? DatabaseKind.POSTGRES
+                : DatabaseKind.SQLITE;
+        DataSource activeDataSource = activeKind == DatabaseKind.POSTGRES
+                ? dataSources.postgresDataSource()
+                : dataSources.sqliteDataSource();
+
+        try {
+            jpa = new JpaFactory(activeDataSource, activeKind);
+            secretVault = new SecretVault(config.dataDir());
+            UserRepository users = new UserRepository();
+            SessionRepository sessions = new SessionRepository();
+            AuditRepository auditRepository = new AuditRepository();
+            PasswordHasher passwordHasher = new PasswordHasher();
+            authService = new AuthService(jpa, users, sessions, auditRepository,
+                    passwordHasher, new TotpService(), secretVault);
+            auditService = new AuditService(jpa, auditRepository);
+            settingsService = new SettingsService(activeDataSource, activeKind);
+            demoAccountInitializer = new DemoAccountInitializer(jpa, users, passwordHasher);
+            if (config.demoData()) {
+                demoAccountInitializer.initializeIfNeeded();
+            }
+        } catch (RuntimeException e) {
+            log.error("Ошибка инициализации сервисов", e);
+            close();
+            throw new IllegalStateException("Не удалось инициализировать сервисы приложения", e);
+        }
+
         StartupReport report = new StartupReport(
                 config.dbMode(),
                 true,
@@ -80,7 +132,9 @@ public final class AppContext implements AutoCloseable {
                 postgresReady,
                 postgresApplied,
                 postgresStatuses,
-                postgresError
+                postgresError,
+                activeKind,
+                offlineFallback
         );
         startupReport = report;
         log.info("БД готова: {}", report.summary());
@@ -114,8 +168,54 @@ public final class AppContext implements AutoCloseable {
         return postgresMigrations;
     }
 
+    public JpaFactory jpa() {
+        return requireInitialized(jpa, "JPA");
+    }
+
+    public DatabaseKind activeKind() {
+        return requireInitialized(activeKind, "активная СУБД");
+    }
+
+    public DataSource activeDataSource() {
+        return activeKind() == DatabaseKind.POSTGRES
+                ? dataSources.postgresDataSource()
+                : dataSources.sqliteDataSource();
+    }
+
+    public SettingsService settingsService() {
+        return requireInitialized(settingsService, "настройки");
+    }
+
+    public AuthService authService() {
+        return requireInitialized(authService, "аутентификация");
+    }
+
+    public AuditService auditService() {
+        return requireInitialized(auditService, "аудит");
+    }
+
+    public SecretVault secretVault() {
+        return requireInitialized(secretVault, "хранилище секретов");
+    }
+
+    public DemoAccountInitializer demoAccountInitializer() {
+        return requireInitialized(demoAccountInitializer, "демо-учётки");
+    }
+
     public StartupReport startupReport() {
         return startupReport;
+    }
+
+    public boolean offlineFallback() {
+        StartupReport report = startupReport;
+        return report != null && report.offlineFallback();
+    }
+
+    private static <T> T requireInitialized(T value, String what) {
+        if (value == null) {
+            throw new IllegalStateException("Приложение ещё не инициализировано: " + what);
+        }
+        return value;
     }
 
     @Override
@@ -124,23 +224,35 @@ public final class AppContext implements AutoCloseable {
             return;
         }
         closed = true;
-        dataSources.close();
+        try {
+            if (settingsService != null) {
+                settingsService.close();
+            }
+            if (jpa != null) {
+                jpa.close();
+            }
+        } finally {
+            dataSources.close();
+        }
     }
 
     public record StartupReport(
-            de.archaeo.config.DbMode mode,
+            DbMode mode,
             boolean sqliteReady,
-            java.nio.file.Path sqlitePath,
+            Path sqlitePath,
             int sqliteMigrationsApplied,
             List<MigrationService.Status> sqliteMigrations,
             boolean postgresReady,
             int postgresMigrationsApplied,
             List<MigrationService.Status> postgresMigrations,
-            String postgresError
+            String postgresError,
+            DatabaseKind activeDatabase,
+            boolean offlineFallback
     ) {
         public String summary() {
             StringBuilder sb = new StringBuilder();
             sb.append("режим=").append(mode.id())
+                    .append(", активная=").append(activeDatabase.displayName())
                     .append(", SQLite=").append(sqlitePath)
                     .append(", применено=").append(sqliteMigrationsApplied)
                     .append(", версия=").append(lastApplied(sqliteMigrations));

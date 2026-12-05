@@ -35,7 +35,7 @@ class SqliteMigrationTest {
     void migratesSchemaAndSeedData() throws Exception {
         try (DataSourceFactory dataSources = new DataSourceFactory(config("schema.db"))) {
             MigrationService migrations = new MigrationService(
-                    dataSources.sqliteDataSource(), DatabaseKind.SQLITE);
+                    dataSources.sqliteMigrationDataSource(), DatabaseKind.SQLITE);
             assertThat(migrations.migrate()).isEqualTo(8);
             migrations.validate();
 
@@ -53,7 +53,7 @@ class SqliteMigrationTest {
     void enforcesConstraintsAndStateMachine() throws Exception {
         try (DataSourceFactory dataSources = new DataSourceFactory(config("constraints.db"))) {
             MigrationService migrations = new MigrationService(
-                    dataSources.sqliteDataSource(), DatabaseKind.SQLITE);
+                    dataSources.sqliteMigrationDataSource(), DatabaseKind.SQLITE);
             migrations.migrate();
             try (Connection connection = dataSources.sqliteDataSource().getConnection()) {
                 SchemaTestSupport.assertConstraints(connection, DatabaseKind.SQLITE);
@@ -66,7 +66,7 @@ class SqliteMigrationTest {
     void rollsBackAllVersionsAndReapplies() throws Exception {
         try (DataSourceFactory dataSources = new DataSourceFactory(config("rollback.db"))) {
             MigrationService migrations = new MigrationService(
-                    dataSources.sqliteDataSource(), DatabaseKind.SQLITE);
+                    dataSources.sqliteMigrationDataSource(), DatabaseKind.SQLITE);
             migrations.migrate();
             try (Connection connection = dataSources.sqliteDataSource().getConnection()) {
                 SchemaTestSupport.assertRollbackAndReapply(migrations, connection, DatabaseKind.SQLITE);

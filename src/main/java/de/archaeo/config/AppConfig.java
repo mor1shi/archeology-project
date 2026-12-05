@@ -313,6 +313,14 @@ public final class AppConfig {
         return configFile;
     }
 
+    /** Копия конфигурации с другим режимом БД (для переключателя на экране входа). */
+    public AppConfig withDbMode(DbMode mode) {
+        Properties copy = new Properties();
+        copy.putAll(values);
+        copy.setProperty("db.mode", mode.id());
+        return new AppConfig(copy, configFile);
+    }
+
     public String summary() {
         StringBuilder sb = new StringBuilder();
         sb.append("режим=").append(dbMode.id())

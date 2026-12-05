@@ -22,7 +22,9 @@ public final class DbCheck {
             System.out.println("Конфигурация: " + config.summary());
             try (AppContext context = AppContext.create(config)) {
                 AppContext.StartupReport report = context.initializeDatabase();
-                System.out.println("Режим: " + report.mode().id());
+                System.out.println("Режим: " + report.mode().id()
+                        + ", активная БД: " + report.activeDatabase().displayName()
+                        + (report.offlineFallback() ? " (офлайн-фолбэк)" : ""));
                 System.out.println("SQLite: " + report.sqlitePath());
                 System.out.println("SQLite миграций применено: " + report.sqliteMigrationsApplied()
                         + ", версия: " + AppContext.StartupReport.lastApplied(report.sqliteMigrations()));
