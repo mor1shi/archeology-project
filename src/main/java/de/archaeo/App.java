@@ -1,42 +1,56 @@
 package de.archaeo;
 
 import de.archaeo.config.AppConfig;
-import de.archaeo.config.ConfigException;
-import de.archaeo.db.MigrationService;
+import de.archaeo.config.DbMode;
+import de.archaeo.i18n.Messages;
+import de.archaeo.security.AuthSession;
+import de.archaeo.ui.LoginController;
+import de.archaeo.ui.MainController;
+import de.archaeo.ui.ThemeManager;
+import de.archaeo.ui.WindowState;
 import javafx.application.Application;
-import javafx.beans.property.ReadOnlyStringWrapper;
+import javafx.concurrent.Task;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Scene;
-import javafx.scene.control.Alert;
+import javafx.scene.control.Button;
 import javafx.scene.control.Label;
-import javafx.scene.control.TableColumn;
-import javafx.scene.control.TableView;
+import javafx.scene.control.ProgressIndicator;
 import javafx.scene.control.TextArea;
-import javafx.scene.layout.BorderPane;
+import javafx.scene.input.Clipboard;
+import javafx.scene.input.ClipboardContent;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
+import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
-import javafx.scene.text.Font;
 import javafx.stage.Stage;
+import javafx.stage.StageStyle;
+import javafx.fxml.FXMLLoader;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.io.IOException;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 
 /**
- * Точка входа.
+ * Точка входа JavaFX.
  *
- * <p>Этап 1: проверка схемы и запуск каркаса. Экран входа и рабочее место
- * появятся на следующем этапе.</p>
+ * <p>Инициализация БД выполняется в фоновом Task, чтобы splash оставался
+ * отзывчивым. После готовности показывается экран входа, затем главное окно.</p>
  */
 public class App extends Application {
     private static final Logger log = LoggerFactory.getLogger(App.class);
 
     private AppConfig config;
     private AppContext context;
-    private AppContext.StartupReport startup;
+    private Messages messages;
+    private ThemeManager themeManager;
+    private Stage primaryStage;
+    private Stage splashStage;
+    private AuthSession currentSession;
+    private boolean mainWindowInitialized;
+    private boolean firstWindow = true;
     private Throwable startupError;
 
     public static void main(String[] args) {
@@ -44,132 +58,238 @@ public class App extends Application {
     }
 
     @Override
-    public void init() {
-        try {
-            config = AppConfig.load();
-            log.info("Запуск {} {}; {}", config.appName(), config.appVersion(), config.summary());
-            context = AppContext.create(config);
-            startup = context.initializeDatabase();
-        } catch (ConfigException e) {
-            startupError = e;
-            log.error("Ошибка конфигурации: {}", e.getMessage(), e);
-        } catch (RuntimeException e) {
-            startupError = e;
-            log.error("Ошибка запуска приложения: {}", e.getMessage(), e);
-        }
-    }
-
-    @Override
     public void start(Stage stage) {
-        stage.setTitle(config == null ? "Археология Германии" : config.appName());
+        this.primaryStage = stage;
         stage.setMinWidth(1024);
         stage.setMinHeight(768);
+        stage.setOnCloseRequest(event -> {
+            if (context != null) {
+                WindowState.save(stage, context.settingsService());
+                context.settingsService().flush();
+            }
+        });
 
-        Scene scene = startupError != null
-                ? new Scene(buildErrorView(), 1024, 768)
-                : new Scene(buildStatusView(), 1280, 800);
-        scene.getRoot().setStyle("-fx-font-family: 'Segoe UI', 'Noto Sans', sans-serif;");
-        stage.setScene(scene);
-        stage.show();
-
-        if (startupError != null) {
-            log.error("Приложение запущено в режиме ошибки: {}", startupError.getMessage());
+        try {
+            config = AppConfig.load();
+            stage.setTitle(config.appName());
+            showSplash("Подготовка базы данных…");
+            initializeContext(config, false);
+        } catch (RuntimeException e) {
+            startupError = e;
+            showError(e);
         }
     }
 
-    private VBox buildErrorView() {
-        Label title = new Label("Не удалось запустить приложение");
-        title.setFont(Font.font("Georgia", 28));
-        title.setStyle("-fx-text-fill: #2E2B22;");
+    private void initializeContext(AppConfig nextConfig, boolean replaceExisting) {
+        showSplash("Подключение к базе данных…");
+        Task<AppContext> task = new Task<>() {
+            @Override
+            protected AppContext call() {
+                if (replaceExisting && context != null) {
+                    context.close();
+                }
+                AppContext created = AppContext.create(nextConfig);
+                created.initializeDatabase();
+                return created;
+            }
+        };
+        task.setOnSucceeded(event -> {
+            context = task.getValue();
+            config = nextConfig;
+            messages = new Messages(context.settingsService().get("app.language", config.locale()));
+            themeManager = new ThemeManager(context.settingsService());
+            closeSplash();
+            if (currentSession != null) {
+                showMain(currentSession);
+            } else {
+                showLogin();
+            }
+        });
+        task.setOnFailed(event -> {
+            startupError = task.getException();
+            log.error("Не удалось инициализировать приложение", task.getException());
+            closeSplash();
+            showError(task.getException());
+        });
+        startDaemon(task, "startup");
+    }
 
-        Label hint = new Label("Проверьте конфигурацию и доступ к папке данных. Подробности ниже.");
-        hint.setStyle("-fx-text-fill: #6F6A5A; -fx-font-size: 14px;");
+    private void showLogin() {
+        try {
+            FXMLLoader loader = new FXMLLoader(App.class.getResource("/fxml/login.fxml"));
+            LoginController controller = new LoginController(
+                    context, messages, themeManager,
+                    this::onLoggedIn,
+                    this::switchMode,
+                    this::rebuildLogin
+            );
+            loader.setController(controller);
+            Scene scene = new Scene(loader.load(), 1280, 800);
+            themeManager.apply(scene);
+            primaryStage.setScene(scene);
+            primaryStage.setTitle(messages.get("app.title") + " — " + messages.get("login.title"));
+            if (firstWindow) {
+                primaryStage.setWidth(1280);
+                primaryStage.setHeight(800);
+                primaryStage.centerOnScreen();
+                firstWindow = false;
+            }
+            primaryStage.show();
+        } catch (IOException | RuntimeException e) {
+            log.error("Не удалось загрузить экран входа", e);
+            showError(e);
+        }
+    }
 
-        TextArea details = new TextArea(stackTrace(startupError));
+    private void showMain(AuthSession session) {
+        currentSession = session;
+        try {
+            FXMLLoader loader = new FXMLLoader(App.class.getResource("/fxml/main.fxml"));
+            MainController controller = new MainController(
+                    context, session, messages, themeManager,
+                    this::onLoggedOut,
+                    this::rebuildMain
+            );
+            loader.setController(controller);
+            Scene scene = new Scene(loader.load(), 1440, 900);
+            themeManager.apply(scene);
+            primaryStage.setScene(scene);
+            primaryStage.setTitle(messages.get("app.title") + " — " + session.displayName());
+            if (!mainWindowInitialized) {
+                WindowState.apply(primaryStage, context.settingsService());
+                mainWindowInitialized = true;
+            }
+            primaryStage.show();
+        } catch (IOException | RuntimeException e) {
+            log.error("Не удалось загрузить главное окно", e);
+            showError(e);
+        }
+    }
+
+    private void onLoggedIn(AuthSession session) {
+        showMain(session);
+    }
+
+    private void onLoggedOut() {
+        currentSession = null;
+        showLogin();
+    }
+
+    private void rebuildLogin() {
+        if (messages == null) {
+            return;
+        }
+        showLogin();
+    }
+
+    private void rebuildMain() {
+        if (currentSession != null) {
+            AuthSession refreshed = context.authService().currentSession();
+            if (refreshed != null) {
+                currentSession = refreshed;
+            }
+            showMain(currentSession);
+        } else {
+            showLogin();
+        }
+    }
+
+    private void switchMode(DbMode mode) {
+        if (config == null || mode == config.dbMode()) {
+            return;
+        }
+        AppConfig next = config.withDbMode(mode);
+        currentSession = null;
+        initializeContext(next, true);
+    }
+
+    private void showSplash(String status) {
+        if (primaryStage.isShowing()) {
+            primaryStage.hide();
+        }
+        closeSplash();
+        splashStage = new Stage(StageStyle.UNDECORATED);
+        StackPane card = new StackPane();
+        card.getStyleClass().add("splash-card");
+        VBox box = new VBox(12);
+        box.setAlignment(Pos.CENTER);
+        StackPane mark = new StackPane();
+        mark.getStyleClass().add("brand-mark");
+        Label icon = new Label("A");
+        icon.setStyle("-fx-font-family: Georgia; -fx-font-size: 22px; -fx-text-fill: #FFF8EC;");
+        mark.getChildren().add(icon);
+        Label title = new Label(config == null ? "Археология Германии" : config.appName());
+        title.getStyleClass().add("splash-title");
+        Label subtitle = new Label(status);
+        subtitle.getStyleClass().add("splash-subtitle");
+        ProgressIndicator progress = new ProgressIndicator();
+        progress.setPrefSize(26, 26);
+        box.getChildren().addAll(mark, title, subtitle, progress);
+        card.getChildren().add(box);
+        StackPane root = new StackPane(card);
+        root.getStyleClass().add("splash-root");
+        root.setPadding(new Insets(28));
+        Scene scene = new Scene(root, 520, 340);
+        if (themeManager != null) {
+            themeManager.apply(scene);
+        } else {
+            ThemeManager.applySplash(scene);
+        }
+        splashStage.setScene(scene);
+        splashStage.centerOnScreen();
+        splashStage.show();
+    }
+
+    private void closeSplash() {
+        if (splashStage != null) {
+            splashStage.close();
+            splashStage = null;
+        }
+    }
+
+    private void showError(Throwable throwable) {
+        String titleText = messages == null ? "Археология Германии" : messages.get("app.title");
+        String errorTitle = messages == null ? "Не удалось запустить приложение" : messages.get("error.title");
+        String errorHint = messages == null
+                ? "Проверьте конфигурацию и доступ к папке данных."
+                : messages.get("error.hint");
+
+        Label title = new Label(errorTitle);
+        title.getStyleClass().add("error-title");
+        Label hint = new Label(errorHint);
+        hint.getStyleClass().add("muted");
+        hint.setWrapText(true);
+        TextArea details = new TextArea(stackTrace(throwable));
         details.setEditable(false);
         details.setWrapText(true);
-        details.setStyle("-fx-control-inner-background: #E1DED5; -fx-font-family: monospace;");
+        details.getStyleClass().add("details-area");
+        VBox.setVgrow(details, Priority.ALWAYS);
+        Button copy = new Button(messages == null ? "Копировать детали" : messages.get("common.copy"));
+        copy.getStyleClass().add("secondary-button");
+        copy.setOnAction(event -> {
+            ClipboardContent content = new ClipboardContent();
+            content.putString(details.getText());
+            Clipboard.getSystemClipboard().setContent(content);
+        });
+        Button close = new Button(messages == null ? "Закрыть" : messages.get("common.close"));
+        close.getStyleClass().add("primary-button");
+        close.setOnAction(event -> primaryStage.close());
+        HBox actions = new HBox(10, copy, close);
+        actions.setAlignment(Pos.CENTER_RIGHT);
+        VBox box = new VBox(14, title, hint, details, actions);
+        box.getStyleClass().add("error-root");
         VBox.setVgrow(details, Priority.ALWAYS);
 
-        VBox box = new VBox(16, title, hint, details);
-        box.setPadding(new Insets(40));
-        box.setStyle("-fx-background-color: #EDEBE3;");
-        return box;
-    }
-
-    private VBox buildStatusView() {
-        Label title = new Label(config.appName());
-        title.setFont(Font.font("Georgia", 32));
-        title.setStyle("-fx-text-fill: #2E2B22;");
-
-        Label subtitle = new Label("Этап 1 — каркас приложения, схема БД и миграции");
-        subtitle.setStyle("-fx-text-fill: #6F7A5E; -fx-font-size: 15px;");
-
-        HBox badges = new HBox(10);
-        badges.setAlignment(Pos.CENTER_LEFT);
-        badges.getChildren().addAll(
-                badge("Режим: " + startup.mode().id().toUpperCase(), "#BF9959"),
-                badge("SQLite: готов", "#6F7F5E"),
-                badge(startup.mode().usesPostgres()
-                                ? (startup.postgresReady() ? "PostgreSQL: доступен" : "PostgreSQL: офлайн")
-                                : "PostgreSQL: не используется",
-                        startup.postgresReady() || !startup.mode().usesPostgres() ? "#6F7F5E" : "#B5533C")
-        );
-
-        Label dbInfo = new Label("Локальная БД: " + startup.sqlitePath()
-                + "\nВерсия схемы: " + AppContext.StartupReport.lastApplied(startup.sqliteMigrations())
-                + "\nКонфигурация: " + (config.configFile() == null ? "встроенная" : config.configFile()));
-        dbInfo.setStyle("-fx-text-fill: #4A4638; -fx-font-size: 13px;");
-
-        VBox infoBox = new VBox(6, dbInfo);
-        if (startup.postgresError() != null) {
-            Label pgError = new Label("PostgreSQL: " + startup.postgresError());
-            pgError.setStyle("-fx-text-fill: #B5533C; -fx-font-size: 12px;");
-            pgError.setWrapText(true);
-            infoBox.getChildren().add(pgError);
+        closeSplash();
+        Scene scene = new Scene(box, 1024, 768);
+        if (themeManager != null) {
+            themeManager.apply(scene);
+        } else {
+            ThemeManager.applySplash(scene);
         }
-        return layoutStatus(title, subtitle, badges, infoBox, startup);
-    }
-
-    private VBox layoutStatus(Label title, Label subtitle, HBox badges, javafx.scene.Node dbInfo,
-                              AppContext.StartupReport report) {
-        TableView<MigrationService.Status> table = new TableView<>();
-        table.setStyle("-fx-background-radius: 16; -fx-background-color: #E1DED5;");
-        table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
-
-        TableColumn<MigrationService.Status, String> version = new TableColumn<>("Версия");
-        version.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().version()));
-        version.setPrefWidth(90);
-        TableColumn<MigrationService.Status, String> description = new TableColumn<>("Описание");
-        description.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().description()));
-        description.setPrefWidth(260);
-        TableColumn<MigrationService.Status, String> state = new TableColumn<>("Состояние");
-        state.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().state()));
-        state.setPrefWidth(140);
-        TableColumn<MigrationService.Status, String> installed = new TableColumn<>("Применена");
-        installed.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().installedOn()));
-        installed.setPrefWidth(230);
-        table.getColumns().addAll(version, description, state, installed);
-        table.getItems().addAll(report.sqliteMigrations());
-        VBox.setVgrow(table, Priority.ALWAYS);
-
-        Label footnote = new Label("Данные: SQLite " + startup.sqlitePath()
-                + (startup.mode().usesPostgres() ? "  ·  PostgreSQL " : "")
-                + (startup.mode().usesPostgres() && startup.postgresReady() ? "подключён" : ""));
-        footnote.setStyle("-fx-text-fill: #8A8474; -fx-font-size: 11px;");
-
-        VBox box = new VBox(18, title, subtitle, badges, dbInfo, table, footnote);
-        box.setPadding(new Insets(36));
-        box.setStyle("-fx-background-color: linear-gradient(to bottom, #F4F1E8, #EDEBE3);");
-        return box;
-    }
-
-    private Label badge(String text, String color) {
-        Label label = new Label(text);
-        label.setPadding(new Insets(6, 14, 6, 14));
-        label.setStyle("-fx-background-color: " + color + "; -fx-text-fill: white;"
-                + "-fx-background-radius: 999; -fx-font-size: 12px;");
-        return label;
+        primaryStage.setTitle(titleText);
+        primaryStage.setScene(scene);
+        primaryStage.show();
     }
 
     private static String stackTrace(Throwable throwable) {
@@ -181,10 +301,24 @@ public class App extends Application {
         return writer.toString();
     }
 
+    private static void startDaemon(Task<?> task, String name) {
+        Thread thread = new Thread(task, name);
+        thread.setDaemon(true);
+        thread.start();
+    }
+
     @Override
     public void stop() {
+        closeSplash();
         if (context != null) {
-            context.close();
+            try {
+                if (currentSession != null && primaryStage != null) {
+                    WindowState.save(primaryStage, context.settingsService());
+                }
+                context.close();
+            } catch (RuntimeException e) {
+                log.warn("Ошибка при завершении приложения: {}", e.getMessage());
+            }
         }
     }
 }

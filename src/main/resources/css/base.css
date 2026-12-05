@@ -1,0 +1,708 @@
+/* Базовая тема приложения. Цветовые переменные задаются в light.css/dark.css. */
+
+.root {
+    -fx-font-family: "Segoe UI";
+    -fx-font-size: 13px;
+    -fx-background-color: -paper-bg;
+    -fx-text-fill: -ink;
+    -fx-accent: -accent;
+    -fx-focus-color: -accent;
+    -fx-faint-focus-color: transparent;
+}
+
+.label {
+    -fx-text-fill: -ink;
+}
+
+.muted {
+    -fx-text-fill: -muted;
+}
+
+.small {
+    -fx-font-size: 11px;
+}
+
+.heading {
+    -fx-font-family: "Georgia";
+    -fx-font-size: 30px;
+    -fx-text-fill: -ink;
+}
+
+.brand-title {
+    -fx-font-family: "Georgia";
+    -fx-font-size: 22px;
+    -fx-text-fill: -ink;
+}
+
+.brand-subtitle {
+    -fx-font-size: 11px;
+    -fx-text-fill: -muted;
+}
+
+.brand-mark {
+    -fx-background-color: -accent;
+    -fx-background-radius: 14;
+    -fx-min-width: 44;
+    -fx-min-height: 44;
+    -fx-max-width: 44;
+    -fx-max-height: 44;
+    -fx-alignment: center;
+}
+
+.brand-mark .font-icon {
+    -fx-icon-color: #FFF8EC;
+    -fx-icon-size: 22;
+}
+
+.brand-mark.small {
+    -fx-min-width: 34;
+    -fx-min-height: 34;
+    -fx-max-width: 34;
+    -fx-max-height: 34;
+    -fx-background-radius: 11;
+}
+
+.brand-mark.small .font-icon {
+    -fx-icon-size: 17;
+}
+
+/* ---------- Login ---------- */
+
+.login-root {
+    -fx-background-color: -paper-bg;
+}
+
+.login-left {
+    -fx-background-color: -surface-alt;
+}
+
+.login-right {
+    -fx-background-color: -paper-bg;
+    -fx-padding: 30 46 24 46;
+}
+
+.login-card {
+    -fx-background-color: -surface;
+    -fx-background-radius: 20;
+    -fx-padding: 26 28 24 28;
+    -fx-effect: dropshadow(gaussian, rgba(40, 35, 25, 0.14), 24, 0, 0, 8);
+}
+
+.login-title {
+    -fx-font-family: "Georgia";
+    -fx-font-size: 25px;
+    -fx-text-fill: -ink;
+}
+
+.login-subtitle {
+    -fx-font-size: 12px;
+}
+
+.field-label {
+    -fx-font-size: 11px;
+    -fx-text-fill: -muted;
+}
+
+.text-field,
+.password-field {
+    -fx-background-color: -field-bg;
+    -fx-background-radius: 5;
+    -fx-border-radius: 5;
+    -fx-border-color: -border;
+    -fx-border-width: 1;
+    -fx-text-fill: -ink;
+    -fx-prompt-text-fill: -muted;
+    -fx-padding: 10 12;
+    -fx-font-size: 13px;
+}
+
+.text-field:focused,
+.password-field:focused {
+    -fx-border-color: -accent;
+    -fx-border-width: 1.5;
+}
+
+.text-field.field-error,
+.password-field.field-error {
+    -fx-border-color: -error;
+}
+
+.password-toggle {
+    -fx-background-color: transparent;
+    -fx-padding: 0 8 0 8;
+    -fx-cursor: hand;
+}
+
+.password-toggle .font-icon {
+    -fx-icon-color: -muted;
+    -fx-icon-size: 15;
+}
+
+.password-toggle:selected .font-icon {
+    -fx-icon-color: -accent-hover;
+}
+
+.check-box {
+    -fx-text-fill: -ink;
+    -fx-font-size: 12px;
+}
+
+.check-box .box {
+    -fx-background-color: -field-bg;
+    -fx-border-color: -border;
+    -fx-border-radius: 4;
+    -fx-background-radius: 4;
+}
+
+.check-box:selected .box {
+    -fx-background-color: -accent;
+    -fx-border-color: -accent;
+}
+
+.check-box:selected .mark {
+    -fx-background-color: #FFF8EC;
+}
+
+.primary-button {
+    -fx-background-color: -accent;
+    -fx-text-fill: #FFF8EC;
+    -fx-font-weight: bold;
+    -fx-font-size: 13px;
+    -fx-background-radius: 5;
+    -fx-padding: 11 18;
+    -fx-cursor: hand;
+}
+
+.primary-button:hover {
+    -fx-background-color: -accent-hover;
+}
+
+.primary-button:pressed {
+    -fx-background-color: -accent-pressed;
+}
+
+.primary-button:disabled {
+    -fx-opacity: 0.55;
+}
+
+.secondary-button {
+    -fx-background-color: transparent;
+    -fx-border-color: -border;
+    -fx-border-radius: 5;
+    -fx-background-radius: 5;
+    -fx-text-fill: -ink;
+    -fx-padding: 9 14;
+    -fx-cursor: hand;
+}
+
+.secondary-button:hover {
+    -fx-background-color: -surface-alt;
+}
+
+.link-button {
+    -fx-background-color: transparent;
+    -fx-text-fill: -accent-hover;
+    -fx-font-size: 12px;
+    -fx-padding: 2 0;
+    -fx-cursor: hand;
+}
+
+.link-button:hover {
+    -fx-underline: true;
+}
+
+.icon-button {
+    -fx-background-color: transparent;
+    -fx-background-radius: 8;
+    -fx-padding: 6;
+    -fx-cursor: hand;
+}
+
+.icon-button:hover {
+    -fx-background-color: -surface-alt;
+}
+
+.icon-button .font-icon {
+    -fx-icon-color: -muted;
+    -fx-icon-size: 15;
+}
+
+.icon-button:hover .font-icon {
+    -fx-icon-color: -ink;
+}
+
+.error-label {
+    -fx-text-fill: -error;
+    -fx-font-size: 11px;
+}
+
+.segmented {
+    -fx-background-color: -surface-alt;
+    -fx-background-radius: 999;
+    -fx-padding: 3;
+}
+
+.toggle-button.segment {
+    -fx-background-color: transparent;
+    -fx-background-radius: 999;
+    -fx-text-fill: -muted;
+    -fx-font-size: 11px;
+    -fx-padding: 6 13;
+    -fx-cursor: hand;
+}
+
+.toggle-button.segment:selected {
+    -fx-background-color: -accent;
+    -fx-text-fill: #FFF8EC;
+    -fx-font-weight: bold;
+}
+
+.dot {
+    -fx-min-width: 8;
+    -fx-min-height: 8;
+    -fx-max-width: 8;
+    -fx-max-height: 8;
+    -fx-background-radius: 999;
+}
+
+.dot-online {
+    -fx-background-color: -olive;
+}
+
+.dot-offline {
+    -fx-background-color: -error;
+}
+
+.dot-checking {
+    -fx-background-color: -stone;
+}
+
+.totp-step {
+    -fx-spacing: 16;
+}
+
+/* ---------- Main window ---------- */
+
+.main-root {
+    -fx-background-color: -paper-bg;
+}
+
+.sidebar {
+    -fx-background-color: -surface;
+    -fx-padding: 16 10 12 10;
+    -fx-pref-width: 250;
+}
+
+.sidebar-brand {
+    -fx-padding: 2 8 16 8;
+}
+
+.sidebar-title {
+    -fx-font-family: "Georgia";
+    -fx-font-size: 15px;
+    -fx-text-fill: -ink;
+}
+
+.sidebar-subtitle {
+    -fx-font-size: 9px;
+    -fx-text-fill: -muted;
+}
+
+.nav-list {
+    -fx-padding: 4 0;
+}
+
+.nav-item {
+    -fx-background-color: transparent;
+    -fx-background-radius: 11;
+    -fx-padding: 10 12;
+    -fx-spacing: 11;
+    -fx-alignment: center-left;
+    -fx-cursor: hand;
+}
+
+.nav-item:hover {
+    -fx-background-color: -surface-alt;
+}
+
+.nav-item.active {
+    -fx-background-color: -accent;
+}
+
+.nav-item .nav-label {
+    -fx-text-fill: -ink;
+    -fx-font-size: 12px;
+}
+
+.nav-item .font-icon {
+    -fx-icon-color: -muted;
+    -fx-icon-size: 16;
+}
+
+.nav-item:hover .font-icon {
+    -fx-icon-color: -ink;
+}
+
+.nav-item.active .nav-label {
+    -fx-text-fill: #FFF8EC;
+    -fx-font-weight: bold;
+}
+
+.nav-item.active .font-icon {
+    -fx-icon-color: #FFF8EC;
+}
+
+.nav-item.collapsed {
+    -fx-alignment: center;
+    -fx-padding: 10;
+}
+
+.sidebar-footer {
+    -fx-padding: 10 6 2 6;
+    -fx-spacing: 8;
+}
+
+.status-chip {
+    -fx-background-color: -surface-alt;
+    -fx-background-radius: 999;
+    -fx-padding: 6 10;
+}
+
+.status-chip .status-label {
+    -fx-font-size: 10px;
+    -fx-text-fill: -muted;
+}
+
+.footer-button {
+    -fx-background-color: transparent;
+    -fx-text-fill: -muted;
+    -fx-font-size: 11px;
+    -fx-padding: 6;
+    -fx-cursor: hand;
+    -fx-background-radius: 7;
+}
+
+.footer-button:hover {
+    -fx-background-color: -surface-alt;
+    -fx-text-fill: -ink;
+}
+
+.footer-button.danger:hover {
+    -fx-text-fill: -error;
+}
+
+.footer-button .font-icon {
+    -fx-icon-color: -muted;
+    -fx-icon-size: 13;
+}
+
+.footer-button:hover .font-icon {
+    -fx-icon-color: -ink;
+}
+
+.topbar {
+    -fx-padding: 22 32 14 32;
+    -fx-background-color: -paper-bg;
+    -fx-spacing: 14;
+}
+
+.section-title {
+    -fx-font-family: "Georgia";
+    -fx-font-size: 28px;
+    -fx-text-fill: -ink;
+}
+
+.section-subtitle {
+    -fx-font-size: 11px;
+    -fx-text-fill: -muted;
+}
+
+.search-pill {
+    -fx-background-color: -surface;
+    -fx-background-radius: 999;
+    -fx-border-color: -border;
+    -fx-border-radius: 999;
+    -fx-padding: 8 16;
+    -fx-pref-width: 280;
+    -fx-text-fill: -ink;
+    -fx-prompt-text-fill: -muted;
+}
+
+.search-pill:disabled {
+    -fx-opacity: 0.75;
+}
+
+.user-chip {
+    -fx-background-color: -surface;
+    -fx-background-radius: 999;
+    -fx-padding: 5 14 5 5;
+    -fx-spacing: 9;
+}
+
+.avatar {
+    -fx-background-color: -accent;
+    -fx-background-radius: 999;
+    -fx-text-fill: #FFF8EC;
+    -fx-font-family: "Georgia";
+    -fx-font-weight: bold;
+    -fx-min-width: 34;
+    -fx-min-height: 34;
+    -fx-max-width: 34;
+    -fx-max-height: 34;
+    -fx-alignment: center;
+}
+
+.user-name {
+    -fx-font-size: 11px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -ink;
+}
+
+.content-host {
+    -fx-padding: 10 32 30 32;
+}
+
+.content-scroll {
+    -fx-background-color: transparent;
+    -fx-background: transparent;
+    -fx-padding: 0;
+}
+
+.content-scroll > .viewport {
+    -fx-background-color: transparent;
+}
+
+.content-card {
+    -fx-background-color: -surface;
+    -fx-background-radius: 20;
+    -fx-padding: 26;
+}
+
+.hero-card {
+    -fx-background-color: -surface;
+    -fx-background-radius: 20;
+    -fx-padding: 26;
+}
+
+.hero-kicker {
+    -fx-font-size: 10px;
+    -fx-text-fill: -accent-hover;
+    -fx-font-weight: bold;
+}
+
+.hero-title {
+    -fx-font-family: "Georgia";
+    -fx-font-size: 26px;
+    -fx-text-fill: -ink;
+}
+
+.hero-subtitle {
+    -fx-font-size: 12px;
+    -fx-text-fill: -muted;
+}
+
+.stat-card {
+    -fx-background-color: -surface;
+    -fx-background-radius: 16;
+    -fx-padding: 16 18;
+    -fx-spacing: 5;
+}
+
+.stat-label {
+    -fx-font-size: 9px;
+    -fx-text-fill: -muted;
+    -fx-font-weight: bold;
+}
+
+.stat-value {
+    -fx-font-family: "Georgia";
+    -fx-font-size: 18px;
+    -fx-text-fill: -ink;
+}
+
+.stat-hint {
+    -fx-font-size: 10px;
+    -fx-text-fill: -muted;
+}
+
+.placeholder-card {
+    -fx-background-color: -surface;
+    -fx-background-radius: 20;
+    -fx-padding: 30;
+    -fx-spacing: 14;
+    -fx-alignment: top-left;
+}
+
+.placeholder-icon {
+    -fx-background-color: -surface-alt;
+    -fx-background-radius: 16;
+    -fx-min-width: 52;
+    -fx-min-height: 52;
+    -fx-max-width: 52;
+    -fx-max-height: 52;
+    -fx-alignment: center;
+}
+
+.placeholder-icon .font-icon {
+    -fx-icon-color: -accent-hover;
+    -fx-icon-size: 23;
+}
+
+.placeholder-title {
+    -fx-font-family: "Georgia";
+    -fx-font-size: 20px;
+    -fx-text-fill: -ink;
+}
+
+.placeholder-text {
+    -fx-font-size: 12px;
+    -fx-text-fill: -muted;
+}
+
+.stage-badge {
+    -fx-background-color: -surface-alt;
+    -fx-background-radius: 999;
+    -fx-padding: 4 10;
+    -fx-font-size: 10px;
+    -fx-text-fill: -muted;
+}
+
+.empty-icon .font-icon {
+    -fx-icon-color: -stone;
+    -fx-icon-size: 34;
+}
+
+.profile-header {
+    -fx-spacing: 16;
+}
+
+.profile-avatar {
+    -fx-background-color: -accent;
+    -fx-background-radius: 20;
+    -fx-text-fill: #FFF8EC;
+    -fx-font-family: "Georgia";
+    -fx-font-size: 28px;
+    -fx-font-weight: bold;
+    -fx-min-width: 80;
+    -fx-min-height: 80;
+    -fx-max-width: 80;
+    -fx-max-height: 80;
+    -fx-alignment: center;
+}
+
+.profile-field-label {
+    -fx-font-size: 10px;
+    -fx-text-fill: -muted;
+}
+
+.profile-field-value {
+    -fx-font-size: 13px;
+    -fx-text-fill: -ink;
+}
+
+.badge {
+    -fx-background-color: -accent;
+    -fx-text-fill: #FFF8EC;
+    -fx-background-radius: 999;
+    -fx-padding: 3 9;
+    -fx-font-size: 9px;
+}
+
+.badge.olive {
+    -fx-background-color: -olive;
+}
+
+.badge.error {
+    -fx-background-color: -error;
+}
+
+.scroll-bar {
+    -fx-background-color: transparent;
+}
+
+.scroll-bar .thumb {
+    -fx-background-color: -stone;
+    -fx-background-radius: 999;
+}
+
+.scroll-bar .increment-button,
+.scroll-bar .decrement-button {
+    -fx-background-color: transparent;
+    -fx-padding: 0;
+}
+
+.tooltip {
+    -fx-background-color: -ink;
+    -fx-text-fill: -paper-bg;
+    -fx-background-radius: 6;
+    -fx-font-size: 11px;
+}
+
+/* ---------- Splash / errors ---------- */
+
+.splash-root {
+    -fx-background-color: -paper-bg;
+}
+
+.splash-card {
+    -fx-background-color: -surface;
+    -fx-background-radius: 24;
+    -fx-padding: 34 44;
+    -fx-spacing: 14;
+    -fx-alignment: center;
+    -fx-effect: dropshadow(gaussian, rgba(40, 35, 25, 0.16), 28, 0, 0, 10);
+}
+
+.splash-title {
+    -fx-font-family: "Georgia";
+    -fx-font-size: 26px;
+    -fx-text-fill: -ink;
+}
+
+.splash-subtitle {
+    -fx-font-size: 11px;
+    -fx-text-fill: -muted;
+}
+
+.error-root {
+    -fx-background-color: -paper-bg;
+    -fx-padding: 36;
+    -fx-spacing: 14;
+}
+
+.error-title {
+    -fx-font-family: "Georgia";
+    -fx-font-size: 28px;
+    -fx-text-fill: -ink;
+}
+
+.details-area {
+    -fx-control-inner-background: -field-bg;
+    -fx-text-fill: -ink;
+    -fx-font-family: "monospace";
+    -fx-font-size: 11px;
+}
+
+/* ---------- Dialogs ---------- */
+
+.dialog-pane,
+.dialog-pane > .content,
+.dialog-pane .button-bar {
+    -fx-background-color: -paper-bg;
+}
+
+.dialog-pane .header-panel {
+    -fx-background-color: -surface;
+}
+
+.dialog-pane > .content {
+    -fx-padding: 12 20 6 20;
+}
+
+.dialog-pane .button-bar {
+    -fx-padding: 8 20 16 20;
+}
+
+.dialog-pane .button-bar .button {
+    -fx-background-radius: 5;
+}

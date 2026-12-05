@@ -1,0 +1,19 @@
+.root {
+    -paper-bg: #1E1C17;
+    -surface: #2B2820;
+    -surface-alt: #353128;
+    -stone: #7A735F;
+    -ink: #F0ECDF;
+    -muted: #B8B09C;
+    -accent: #C8A567;
+    -accent-hover: #D4B57C;
+    -accent-pressed: #B08B4F;
+    -olive: #8FA07C;
+    -error: #D97A62;
+    -field-bg: #211F19;
+    -border: #4A4538;
+    -fx-base: #1E1C17;
+    -fx-background: #1E1C17;
+    -fx-control-inner-background: #211F19;
+    -fx-text-background-color: #F0ECDF;
+}

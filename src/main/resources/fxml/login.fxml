@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.CheckBox?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.PasswordField?>
+<?import javafx.scene.control.TextField?>
+<?import javafx.scene.control.ToggleButton?>
+<?import javafx.scene.image.ImageView?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.Region?>
+<?import javafx.scene.layout.StackPane?>
+<?import javafx.scene.layout.VBox?>
+
+<HBox fx:id="root" prefHeight="800.0" prefWidth="1280.0" styleClass="login-root"
+      xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1">
+    <StackPane fx:id="bannerPane" HBox.hgrow="ALWAYS" minWidth="0.0" styleClass="login-left">
+        <ImageView fx:id="bannerImage" preserveRatio="false" smooth="true"/>
+    </StackPane>
+
+    <VBox fx:id="rightPane" alignment="TOP_CENTER" HBox.hgrow="ALWAYS" minWidth="0.0"
+          styleClass="login-right" spacing="12.0">
+        <HBox fx:id="brandRow" alignment="CENTER_LEFT" maxWidth="1.7976931348623157E308" spacing="12.0">
+            <StackPane fx:id="brandMark" styleClass="brand-mark"/>
+            <VBox spacing="2.0">
+                <Label fx:id="appTitle" styleClass="brand-title"/>
+                <Label fx:id="appSubtitle" styleClass="brand-subtitle"/>
+            </VBox>
+            <Region HBox.hgrow="ALWAYS"/>
+            <Label fx:id="versionLabel" styleClass="muted small"/>
+        </HBox>
+
+        <Region VBox.vgrow="ALWAYS" minHeight="8.0"/>
+
+        <VBox fx:id="loginCard" maxWidth="420.0" minWidth="300.0" styleClass="login-card" spacing="18.0">
+            <VBox fx:id="passwordStep" spacing="16.0">
+                <VBox spacing="4.0">
+                    <Label fx:id="loginTitle" styleClass="login-title"/>
+                    <Label fx:id="loginSubtitle" styleClass="muted login-subtitle" wrapText="true"/>
+                </VBox>
+
+                <VBox spacing="6.0">
+                    <Label fx:id="loginLabel" styleClass="field-label"/>
+                    <TextField fx:id="loginField" prefHeight="40.0"/>
+                </VBox>
+
+                <VBox spacing="6.0">
+                    <Label fx:id="passwordLabel" styleClass="field-label"/>
+                    <StackPane fx:id="passwordStack" prefHeight="40.0">
+                        <PasswordField fx:id="passwordField" prefHeight="40.0"/>
+                        <TextField fx:id="passwordVisibleField" managed="false" prefHeight="40.0" visible="false"/>
+                        <ToggleButton fx:id="showPasswordButton" styleClass="password-toggle"/>
+                    </StackPane>
+                </VBox>
+
+                <HBox alignment="CENTER_LEFT" spacing="10.0">
+                    <CheckBox fx:id="rememberCheck"/>
+                    <Region HBox.hgrow="ALWAYS"/>
+                </HBox>
+
+                <Label fx:id="errorLabel" managed="false" styleClass="error-label" visible="false" wrapText="true"/>
+
+                <Button fx:id="loginButton" maxWidth="1.7976931348623157E308" prefHeight="42.0"
+                        styleClass="primary-button"/>
+
+                <Label fx:id="forgotHint" styleClass="muted" wrapText="true"/>
+            </VBox>
+
+            <VBox fx:id="totpStep" managed="false" spacing="16.0" styleClass="totp-step" visible="false">
+                <VBox spacing="4.0">
+                    <Label fx:id="totpTitle" styleClass="login-title"/>
+                    <Label fx:id="totpHint" styleClass="muted login-subtitle" wrapText="true"/>
+                </VBox>
+                <VBox spacing="6.0">
+                    <Label fx:id="totpCodeLabel" styleClass="field-label"/>
+                    <TextField fx:id="totpField" prefHeight="40.0"/>
+                </VBox>
+                <Label fx:id="totpErrorLabel" managed="false" styleClass="error-label" visible="false" wrapText="true"/>
+                <Button fx:id="totpSubmitButton" maxWidth="1.7976931348623157E308" prefHeight="42.0"
+                        styleClass="primary-button"/>
+                <Button fx:id="totpBackButton" styleClass="link-button"/>
+            </VBox>
+        </VBox>
+
+        <Region VBox.vgrow="ALWAYS" minHeight="8.0"/>
+
+        <VBox maxWidth="420.0" spacing="9.0" styleClass="connection-box">
+            <HBox alignment="CENTER_LEFT" spacing="10.0">
+                <Label fx:id="modeLabel" styleClass="field-label"/>
+                <Region HBox.hgrow="ALWAYS"/>
+                <HBox styleClass="segmented">
+                    <ToggleButton fx:id="onlineModeButton" styleClass="segment"/>
+                    <ToggleButton fx:id="standaloneModeButton" styleClass="segment"/>
+                </HBox>
+            </HBox>
+            <HBox alignment="CENTER_LEFT" spacing="8.0">
+                <Region fx:id="dbStatusDot" styleClass="dot"/>
+                <Label fx:id="dbStatusLabel" styleClass="muted small"/>
+                <Region HBox.hgrow="ALWAYS"/>
+                <Button fx:id="refreshDbButton" styleClass="icon-button"/>
+            </HBox>
+        </VBox>
+
+        <HBox alignment="CENTER_LEFT" maxWidth="420.0" spacing="12.0">
+            <Label fx:id="languageLabel" styleClass="muted small"/>
+            <Button fx:id="languageButton" styleClass="link-button"/>
+            <Region HBox.hgrow="ALWAYS"/>
+            <Button fx:id="themeButton" styleClass="link-button"/>
+        </HBox>
+        <padding>
+            <Insets bottom="18.0" left="46.0" right="46.0" top="26.0"/>
+        </padding>
+    </VBox>
+</HBox>
