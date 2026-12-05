@@ -330,10 +330,8 @@ public final class ArtifactCardsView extends BorderPane {
             ImageLoader.load(imageUrl, image -> {
                 preview.getChildren().remove(fallback);
                 ImageView view = new ImageView(image);
-                view.setFitWidth(300);
-                view.setFitHeight(185);
-                view.setPreserveRatio(false);
                 view.setSmooth(true);
+                ImageFit.cover(view, image, 300, 185);
                 preview.getChildren().add(0, view);
             }, error -> log.warn("Не удалось загрузить изображение {}: {}", imageUrl, error.getMessage()));
         }

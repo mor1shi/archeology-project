@@ -177,10 +177,8 @@ public final class PhotoGallery extends VBox {
         ImageLoader.load(externalUrl, image -> {
             preview.getChildren().remove(fallback);
             ImageView view = new ImageView(image);
-            view.setFitWidth(PREVIEW_WIDTH);
-            view.setFitHeight(PREVIEW_HEIGHT);
-            view.setPreserveRatio(false);
             view.setSmooth(true);
+            ImageFit.cover(view, image, PREVIEW_WIDTH, PREVIEW_HEIGHT);
             preview.getChildren().add(0, view);
         }, error -> {
             // Плейсхолдер уже показан.
@@ -212,19 +210,17 @@ public final class PhotoGallery extends VBox {
 
     private ImageView imageView(String path) {
         ImageView view = new ImageView();
-        view.setFitWidth(PREVIEW_WIDTH);
-        view.setFitHeight(PREVIEW_HEIGHT);
-        view.setPreserveRatio(false);
         view.setSmooth(true);
         try {
             javafx.scene.image.Image image = new javafx.scene.image.Image(
-                    Path.of(path).toUri().toString(), true);
+                    Path.of(path).toUri().toString(), false);
             image.errorProperty().addListener((observable, oldValue, failed) -> {
                 if (Boolean.TRUE.equals(failed)) {
                     view.setImage(null);
                 }
             });
             view.setImage(image);
+            ImageFit.cover(view, image, PREVIEW_WIDTH, PREVIEW_HEIGHT);
         } catch (RuntimeException ignored) {
             view.setImage(null);
         }

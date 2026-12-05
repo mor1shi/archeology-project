@@ -137,11 +137,9 @@ public final class ProfileView extends BorderPane {
         avatar.getChildren().clear();
         if (avatarPath != null && !avatarPath.isBlank()) {
             try {
-                Image image = new Image(Path.of(avatarPath).toUri().toString(), true);
+                Image image = new Image(Path.of(avatarPath).toUri().toString(), false);
                 ImageView view = new ImageView(image);
-                view.setFitWidth(92);
-                view.setFitHeight(92);
-                view.setPreserveRatio(false);
+                ImageFit.cover(view, image, 92, 92);
                 Rectangle clip = new Rectangle(92, 92);
                 clip.setArcWidth(24);
                 clip.setArcHeight(24);

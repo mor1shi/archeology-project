@@ -52,10 +52,15 @@ public final class RegistrationView extends HBox {
         HBox.setHgrow(pane, Priority.ALWAYS);
         try (InputStream in = getClass().getResourceAsStream("/images/banner.jpg")) {
             if (in != null) {
-                ImageView image = new ImageView(new Image(in));
+                Image source = new Image(in);
+                ImageView image = new ImageView(source);
                 image.fitWidthProperty().bind(pane.widthProperty());
                 image.fitHeightProperty().bind(pane.heightProperty());
                 image.setPreserveRatio(false);
+                Runnable update = () -> ImageFit.cover(image, source,
+                        pane.getWidth(), pane.getHeight());
+                pane.layoutBoundsProperty().addListener((observable, oldValue, newValue) -> update.run());
+                update.run();
                 pane.getChildren().add(image);
             }
         } catch (java.io.IOException | RuntimeException ignored) {
