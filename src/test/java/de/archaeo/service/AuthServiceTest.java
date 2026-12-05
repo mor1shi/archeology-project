@@ -119,6 +119,15 @@ class AuthServiceTest {
     }
 
     @Test
+    void loginTrimsPasswordWhitespace() {
+        try (AppContext context = context("trim-password")) {
+            AuthService auth = context.authService();
+            assertThat(auth.login("admin", "  admin  ".toCharArray(), false))
+                    .isInstanceOf(LoginOutcome.Success.class);
+        }
+    }
+
+    @Test
     void passwordChangeEnforcesPolicyAndNewPasswordWorks() {
         try (AppContext context = context("password")) {
             AuthService auth = context.authService();

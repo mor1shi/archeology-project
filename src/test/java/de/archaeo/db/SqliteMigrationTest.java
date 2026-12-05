@@ -36,7 +36,7 @@ class SqliteMigrationTest {
         try (DataSourceFactory dataSources = new DataSourceFactory(config("schema.db"))) {
             MigrationService migrations = new MigrationService(
                     dataSources.sqliteMigrationDataSource(), DatabaseKind.SQLITE);
-            assertThat(migrations.migrate()).isEqualTo(12);
+            assertThat(migrations.migrate()).isEqualTo(14);
             migrations.validate();
 
             try (Connection connection = dataSources.sqliteDataSource().getConnection()) {
@@ -45,7 +45,7 @@ class SqliteMigrationTest {
                 assertThat(pragma(connection, "foreign_keys")).isEqualTo("1");
             }
             assertThat(migrations.appliedVersions())
-                    .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12");
+                    .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14");
         }
     }
 

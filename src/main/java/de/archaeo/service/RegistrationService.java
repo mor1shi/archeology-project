@@ -81,10 +81,12 @@ public final class RegistrationService {
         if (!EMAIL.matcher(cleanEmail).matches()) {
             return RegistrationResult.error("registration.emailInvalid");
         }
-        if (password == null || !de.archaeo.security.PasswordPolicy.isValid(password)) {
+        char[] normalizedPassword = de.archaeo.security.PasswordPolicy.normalize(password);
+        if (!de.archaeo.security.PasswordPolicy.isValid(normalizedPassword)) {
             return RegistrationResult.error("registration.passwordTooShort");
         }
-        if (confirmation == null || !java.util.Arrays.equals(password, confirmation)) {
+        char[] normalizedConfirmation = de.archaeo.security.PasswordPolicy.normalize(confirmation);
+        if (!java.util.Arrays.equals(normalizedPassword, normalizedConfirmation)) {
             return RegistrationResult.error("registration.passwordMismatch");
         }
         RegistrationResult result = jpa.write(entityManager -> {
@@ -106,7 +108,7 @@ public final class RegistrationService {
             user.setLogin(cleanLogin);
             user.setFullName(fullName.trim());
             user.setEmail(cleanEmail);
-            user.setPasswordHash(hasher.hash(password));
+            user.setPasswordHash(hasher.hash(de.archaeo.security.PasswordPolicy.normalize(password)));
             user.setRole(role);
             user.setActive(!approval);
             user.setBlocked(false);

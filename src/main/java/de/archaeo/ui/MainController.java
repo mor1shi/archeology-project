@@ -190,7 +190,8 @@ public final class MainController {
         }
         pageSubtitle.setText(switch (section) {
             case MONUMENTS -> messages.get("cards.subtitle");
-            case EXCAVATIONS, ARTIFACTS, RESEARCHERS, EPOCHS, COLLECTIONS -> messages.get("crud.subtitle.short");
+            case ARTIFACTS -> messages.get("artifacts.subtitle");
+            case EXCAVATIONS, RESEARCHERS, EPOCHS, COLLECTIONS -> messages.get("crud.subtitle.short");
             case PROFILE -> messages.get("main.placeholder.profile");
             case SETTINGS -> messages.get("settings.subtitle");
             case MAP -> messages.get("map.subtitle");
@@ -207,7 +208,9 @@ public final class MainController {
                 yield cards;
             }
             case EXCAVATIONS -> crudView = new CrudView(context, session, EntityType.EXCAVATION);
-            case ARTIFACTS -> crudView = new CrudView(context, session, EntityType.ARTIFACT);
+            case ARTIFACTS -> {
+                yield new ArtifactCardsView(context, session, messages);
+            }
             case RESEARCHERS -> crudView = new CrudView(context, session, EntityType.RESEARCHER);
             case EPOCHS -> crudView = new CrudView(context, session, EntityType.EPOCH);
             case COLLECTIONS -> crudView = new CrudView(context, session, EntityType.COLLECTION);
@@ -478,8 +481,8 @@ public final class MainController {
 
     private enum Section {
         MONUMENTS("main.nav.monuments", FontAwesomeSolid.LANDMARK, "entity.monument.read"),
-        EXCAVATIONS("main.nav.excavations", FontAwesomeSolid.DRAFTING_COMPASS, "entity.excavation.read"),
         ARTIFACTS("main.nav.artifacts", FontAwesomeSolid.CUBES, "entity.artifact.read"),
+        EXCAVATIONS("main.nav.excavations", FontAwesomeSolid.DRAFTING_COMPASS, "entity.excavation.read"),
         RESEARCHERS("main.nav.researchers", FontAwesomeSolid.USER_GRADUATE, "entity.researcher.read"),
         EPOCHS("main.nav.epochs", FontAwesomeSolid.HOURGLASS_HALF, "entity.epoch.read"),
         COLLECTIONS("main.nav.collections", FontAwesomeSolid.ARCHWAY, "entity.collection.read"),

@@ -116,7 +116,7 @@ public final class AuthService {
             user.setFailedAttempts(0);
         }
 
-        if (!passwordHasher.verify(user.getPasswordHash(), password)) {
+        if (!passwordHasher.verify(user.getPasswordHash(), de.archaeo.security.PasswordPolicy.normalize(password))) {
             int attempts = user.getFailedAttempts() + 1;
             user.setFailedAttempts(attempts);
             boolean locked = attempts >= MAX_FAILED_ATTEMPTS;
@@ -227,7 +227,7 @@ public final class AuthService {
                 if (user == null) {
                     return PasswordChangeResult.USER_NOT_FOUND;
                 }
-                if (!passwordHasher.verify(user.getPasswordHash(), current)) {
+                if (!passwordHasher.verify(user.getPasswordHash(), de.archaeo.security.PasswordPolicy.normalize(current))) {
                     audit.record(entityManager, userId, "password.change_failed", "app_user",
                             String.valueOf(userId), null, "{\"reason\":\"current_password\"}",
                             ClientInfo.ip(), ClientInfo.host());
@@ -239,7 +239,7 @@ public final class AuthService {
                             ClientInfo.ip(), ClientInfo.host());
                     return PasswordChangeResult.WEAK_PASSWORD;
                 }
-                user.setPasswordHash(passwordHasher.hash(replacement));
+                user.setPasswordHash(passwordHasher.hash(de.archaeo.security.PasswordPolicy.normalize(replacement)));
                 user.setMustChangePassword(false);
                 users.save(entityManager, user);
                 currentSession.updateAndGet(existing -> existing == null || existing.userId() != userId

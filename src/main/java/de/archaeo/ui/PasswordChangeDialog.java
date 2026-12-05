@@ -92,11 +92,11 @@ public final class PasswordChangeDialog {
                 show(error, messages.get("login.change.currentWrong"));
                 return;
             }
-            if (!newValue.equals(repeatValue)) {
+            if (!newValue.trim().equals(repeatValue.trim())) {
                 show(error, messages.get("login.change.mismatch"));
                 return;
             }
-            char[] policyCheck = newValue.toCharArray();
+            char[] policyCheck = newValue.trim().toCharArray();
             boolean strong = PasswordPolicy.isValid(policyCheck);
             Arrays.fill(policyCheck, '\0');
             if (!strong) {

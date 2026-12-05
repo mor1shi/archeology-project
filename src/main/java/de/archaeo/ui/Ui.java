@@ -103,6 +103,7 @@ public final class Ui {
     public static void error(Window owner, String title, String text, Throwable error) {
         Alert alert = new Alert(Alert.AlertType.ERROR);
         alert.initOwner(owner);
+        styleDialog(alert, owner);
         alert.setTitle(title);
         alert.setHeaderText(title);
         alert.setContentText(text + (error == null ? "" : "\n\n" + rootMessage(error)));
@@ -117,9 +118,17 @@ public final class Ui {
         alert.showAndWait();
     }
 
+    private static void styleDialog(Alert alert, Window owner) {
+        alert.getDialogPane().getStyleClass().add("app-dialog");
+        if (owner != null && owner.getScene() != null) {
+            alert.getDialogPane().getStylesheets().addAll(owner.getScene().getStylesheets());
+        }
+    }
+
     public static boolean confirm(Window owner, String title, String text, Messages messages) {
         Alert alert = new Alert(Alert.AlertType.CONFIRMATION);
         alert.initOwner(owner);
+        styleDialog(alert, owner);
         alert.setTitle(title);
         alert.setHeaderText(title);
         alert.setContentText(text);

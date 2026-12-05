@@ -26,6 +26,8 @@ import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
 import javafx.stage.StageStyle;
+import javafx.stage.Screen;
+import javafx.geometry.Rectangle2D;
 import javafx.fxml.FXMLLoader;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -90,6 +92,13 @@ public class App extends Application {
         this.primaryStage = stage;
         stage.setMinWidth(1024);
         stage.setMinHeight(768);
+        stage.setFullScreenExitHint("");
+        stage.fullScreenProperty().addListener((observable, oldValue, fullScreen) ->
+                Platform.runLater(() -> {
+                    if (stage.getScene() != null) {
+                        stage.getScene().getRoot().requestLayout();
+                    }
+                }));
         stage.setOnCloseRequest(event -> {
             if (context != null) {
                 WindowState.save(stage, context.settingsService());
@@ -166,6 +175,22 @@ public class App extends Application {
         startDaemon(task, "startup");
     }
 
+    private double[] sceneSize(double width, double height) {
+        if (primaryStage.isFullScreen()) {
+            Rectangle2D bounds = Screen.getPrimary().getVisualBounds();
+            return new double[]{bounds.getWidth(), bounds.getHeight()};
+        }
+        double actualWidth = primaryStage.getWidth();
+        double actualHeight = primaryStage.getHeight();
+        // Оконный менеджер может перевести окно в полноэкранный режим без
+        // изменения JavaFX-свойства fullScreen. При пересоздании Scene
+        // сохраняем фактический размер, иначе появляются чёрные полосы.
+        if (actualWidth > width && actualHeight > height) {
+            return new double[]{actualWidth, actualHeight};
+        }
+        return new double[]{width, height};
+    }
+
     private void showLogin() {
         try {
             FXMLLoader loader = new FXMLLoader(App.class.getResource("/fxml/login.fxml"));
@@ -176,7 +201,8 @@ public class App extends Application {
                     this::rebuildLogin
             );
             loader.setController(controller);
-            Scene scene = new Scene(loader.load(), 1280, 800);
+            double[] size = sceneSize(1280, 800);
+            Scene scene = new Scene(loader.load(), size[0], size[1]);
             themeManager.apply(scene);
             primaryStage.setScene(scene);
             primaryStage.setTitle(messages.get("login.title"));
@@ -197,7 +223,8 @@ public class App extends Application {
     private void showRegistration() {
         try {
             RegistrationView view = new RegistrationView(context, messages, this::showLogin);
-            Scene scene = new Scene(view, 1280, 800);
+            double[] size = sceneSize(1280, 800);
+            Scene scene = new Scene(view, size[0], size[1]);
             themeManager.apply(scene);
             primaryStage.setScene(scene);
             primaryStage.setTitle(messages.get("register.title"));
@@ -219,7 +246,8 @@ public class App extends Application {
                     refreshed -> currentSession = refreshed
             );
             loader.setController(controller);
-            Scene scene = new Scene(loader.load(), 1440, 900);
+            double[] size = sceneSize(1440, 900);
+            Scene scene = new Scene(loader.load(), size[0], size[1]);
             themeManager.apply(scene);
             controller.installHotkeys(scene);
             primaryStage.setScene(scene);
@@ -348,7 +376,8 @@ public class App extends Application {
         VBox.setVgrow(details, Priority.ALWAYS);
 
         closeSplash();
-        Scene scene = new Scene(box, 1024, 768);
+        double[] size = sceneSize(1024, 768);
+        Scene scene = new Scene(box, size[0], size[1]);
         if (themeManager != null) {
             themeManager.apply(scene);
         } else {

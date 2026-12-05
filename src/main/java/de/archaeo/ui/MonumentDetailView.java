@@ -411,7 +411,7 @@ public final class MonumentDetailView extends BorderPane {
         }
         de.archaeo.ui.map.StaticMapCanvas map = new de.archaeo.ui.map.StaticMapCanvas();
         map.setHeight(420);
-        map.widthProperty().bind(box.widthProperty().subtract(36));
+        map.widthProperty().bind(javafx.beans.binding.Bindings.min(1800, box.widthProperty().subtract(36)));
         map.setMarkers(List.of(new de.archaeo.ui.map.MapMarker(monumentId,
                 Ui.text(row.get("name")), lat, lon,
                 Ui.text(row.get("site_type")), "", Ui.text(row.get("district")))));

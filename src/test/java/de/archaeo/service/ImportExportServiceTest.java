@@ -84,7 +84,7 @@ class ImportExportServiceTest {
         service.export(EntityType.MONUMENT, crud.exportRows(EntityType.MONUMENT, CrudQuery.firstPage(), 100),
                 EntityType.MONUMENT.tableFields(), ImportExportService.Format.JSON, jsonOut,
                 StandardCharsets.UTF_8, ',', "Памятники");
-        assertThat(Files.readString(jsonOut)).contains("Учебная стоянка у Эрфурта");
+        assertThat(Files.readString(jsonOut)).contains("Ahlhorner Kellersteine");
 
         Path xlsxOut = tempDir.resolve("out.xlsx");
         service.export(EntityType.ARTIFACT, crud.exportRows(EntityType.ARTIFACT, CrudQuery.firstPage(), 100),

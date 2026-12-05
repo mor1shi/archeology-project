@@ -10,7 +10,6 @@ import de.archaeo.domain.meta.FieldKind;
 import de.archaeo.i18n.Messages;
 import de.archaeo.security.AuthSession;
 import de.archaeo.service.CrudService;
-import de.archaeo.service.SavedFilterService;
 import javafx.application.Platform;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
@@ -51,6 +50,7 @@ import java.util.function.Consumer;
 
 /** Страница карточек памятников: поиск, чипы, сохранённые фильтры, пагинация. */
 public final class MonumentsView extends BorderPane {
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(MonumentsView.class);
     private static final ExecutorService DB = Executors.newCachedThreadPool(runnable -> {
         Thread thread = new Thread(runnable, "archaeo-cards");
         thread.setDaemon(true);
@@ -61,7 +61,6 @@ public final class MonumentsView extends BorderPane {
     private final AuthSession session;
     private final Messages messages;
     private final CrudService crud;
-    private final SavedFilterService savedFilters;
     private final Consumer<Long> openDetail;
     private final FlowPane cards = new FlowPane(14, 14);
     private final FlowPane filters = new FlowPane(8, 8);
@@ -71,7 +70,6 @@ public final class MonumentsView extends BorderPane {
     private final Label totalLabel = new Label();
     private final ProgressIndicator busy = new ProgressIndicator();
     private final AtomicLong requestCounter = new AtomicLong();
-    private final MenuButton savedMenu = new MenuButton();
     private CrudQuery query = new CrudQuery("", Map.of(), false, 0, 24, "name", true);
     private CrudView tableMode;
     private boolean cardsVisible = true;
@@ -85,7 +83,6 @@ public final class MonumentsView extends BorderPane {
         this.openDetail = openDetail;
         this.crud = new CrudService(context.activeDataSource(), context.activeKind(),
                 context.auditService(), session, context.syncService(session));
-        this.savedFilters = context.savedFilterService();
         getStyleClass().add("cards-page");
         setTop(buildHeader());
         centerHost = new StackPane();
@@ -125,15 +122,12 @@ public final class MonumentsView extends BorderPane {
         header.getStyleClass().add("page-header");
         busy.setVisible(false);
         busy.setPrefSize(22, 22);
-        Button saveFilter = saveFilterButton();
         Button reset = resetButton();
         Button table = tableToggleButton();
         HBox toolbar = Ui.toolbar(
                 search,
                 Ui.spacer(),
                 busy,
-                savedMenu,
-                saveFilter,
                 reset,
                 table,
                 newButton()
@@ -144,11 +138,6 @@ public final class MonumentsView extends BorderPane {
         search.setPrefWidth(520);
         search.setMaxWidth(Double.MAX_VALUE);
         HBox.setHgrow(search, Priority.ALWAYS);
-        savedMenu.setText("");
-        savedMenu.setGraphic(Ui.icon(FontAwesomeSolid.BOOKMARK, 14));
-        savedMenu.setTooltip(new javafx.scene.control.Tooltip(messages.get("cards.savedFilters")));
-        saveFilter.setText("");
-        saveFilter.setTooltip(new javafx.scene.control.Tooltip(messages.get("cards.saveFilter")));
         reset.setText("");
         reset.setTooltip(new javafx.scene.control.Tooltip(messages.get("cards.reset")));
         table.setText("");
@@ -158,13 +147,12 @@ public final class MonumentsView extends BorderPane {
         HBox.setHgrow(filters, Priority.ALWAYS);
         HBox filterRow = new HBox(8, filters);
         filterRow.setAlignment(Pos.CENTER_LEFT);
+        filterRow.setPadding(new Insets(0, 0, 12, 0));
         search.delayProperty().addListener((observable, oldValue, newValue) -> {
             query = new CrudQuery(newValue, query.filters(), query.deleted(), 0,
                     query.pageSize(), query.sortColumn(), query.ascending());
             reload();
         });
-        savedMenu.getStyleClass().add("secondary-button");
-        reloadSavedFilters();
         return new VBox(8, toolbar, filterRow);
     }
 
@@ -219,36 +207,6 @@ public final class MonumentsView extends BorderPane {
         return button;
     }
 
-    private Button saveFilterButton() {
-        Button button = Ui.button(messages.get("cards.saveFilter"), FontAwesomeSolid.BOOKMARK, "secondary-button");
-        button.setOnAction(event -> {
-            TextInputDialog dialog = new TextInputDialog();
-            dialog.setTitle(messages.get("cards.saveFilter"));
-            dialog.setHeaderText(messages.get("cards.saveFilter.hint"));
-            dialog.setContentText(messages.get("cards.saveFilter.name"));
-            Optional<String> name = dialog.showAndWait();
-            name.filter(value -> !value.isBlank()).ifPresent(value -> {
-                Map<String, String> saved = new LinkedHashMap<>(query.filters());
-                if (query.search() != null && !query.search().isBlank()) {
-                    saved.put("__search", query.search());
-                }
-                new Thread(() -> {
-                    try {
-                        savedFilters.save(session.userId(), "monument", value.trim(), saved, false);
-                        Platform.runLater(() -> {
-                            reloadSavedFilters();
-                            Ui.success(window(), messages.get("cards.filterSaved"), value.trim());
-                        });
-                    } catch (RuntimeException e) {
-                        Platform.runLater(() -> Ui.error(window(), messages.get("cards.filterError"),
-                                messages.get("cards.filterError.text"), e));
-                    }
-                }, "saved-filter").start();
-            });
-        });
-        return button;
-    }
-
     private Button resetButton() {
         Button button = Ui.button(messages.get("cards.reset"), FontAwesomeSolid.TIMES, "secondary-button");
         button.setOnAction(event -> {
@@ -258,48 +216,6 @@ public final class MonumentsView extends BorderPane {
             reload();
         });
         return button;
-    }
-
-    private void reloadSavedFilters() {
-        new Thread(() -> {
-            List<SavedFilterService.SavedFilter> loaded = savedFilters.list(session.userId(), "monument");
-            Platform.runLater(() -> {
-                savedMenu.getItems().clear();
-                if (loaded.isEmpty()) {
-                    MenuItem empty = new MenuItem(messages.get("cards.noSavedFilters"));
-                    empty.setDisable(true);
-                    savedMenu.getItems().add(empty);
-                    return;
-                }
-                for (SavedFilterService.SavedFilter filter : loaded) {
-                    MenuItem item = new MenuItem(filter.name());
-                    item.setOnAction(event -> applySaved(filter));
-                    savedMenu.getItems().add(item);
-                }
-            });
-        }, "saved-filters-read").start();
-    }
-
-    private void applySaved(SavedFilterService.SavedFilter filter) {
-        Map<String, String> values = filter.values();
-        filterControls.values().forEach(combo -> combo.setValue(null));
-        values.forEach((key, value) -> {
-            if (key.equals("__search")) {
-                search.setText(value);
-            } else {
-                ComboBox<Option> combo = filterControls.get(key);
-                if (combo != null) {
-                    combo.getItems().stream()
-                            .filter(option -> String.valueOf(option.id()).equals(value))
-                            .findFirst().ifPresent(combo::setValue);
-                }
-            }
-        });
-        Map<String, String> applied = new LinkedHashMap<>(values);
-        String text = applied.remove("__search");
-        query = new CrudQuery(text == null ? "" : text, applied, false, 0,
-                query.pageSize(), "name", true);
-        reload();
     }
 
     private void loadFilterOptions() {
@@ -421,19 +337,17 @@ public final class MonumentsView extends BorderPane {
         preview.setMinHeight(185);
         String imageUrl = row.get("image_url") == null ? "" : String.valueOf(row.get("image_url"));
         if (!imageUrl.isBlank()) {
-            Image source = new Image(imageUrl, true);
-            ImageView image = new ImageView(source);
-            image.setPreserveRatio(false);
-            image.setSmooth(true);
-            image.fitWidthProperty().bind(preview.widthProperty());
-            image.fitHeightProperty().bind(preview.heightProperty());
-            source.errorProperty().addListener((observable, oldValue, failed) -> {
-                if (Boolean.TRUE.equals(failed)) {
-                    preview.getChildren().setAll(placeholder(
-                            row.get("site_type") == null ? "?" : String.valueOf(row.get("site_type"))));
-                }
-            });
-            preview.getChildren().add(image);
+            Node fallback = placeholder(row.get("site_type") == null ? "?" : String.valueOf(row.get("site_type")));
+            preview.getChildren().add(fallback);
+            ImageLoader.load(imageUrl, image -> {
+                preview.getChildren().remove(fallback);
+                ImageView view = new ImageView(image);
+                view.setPreserveRatio(false);
+                view.setSmooth(true);
+                view.fitWidthProperty().bind(preview.widthProperty());
+                view.fitHeightProperty().bind(preview.heightProperty());
+                preview.getChildren().add(0, view);
+            }, error -> log.warn("Не удалось загрузить изображение {}: {}", imageUrl, error.getMessage()));
         } else {
             preview.getChildren().add(placeholder(row.get("site_type") == null ? "?" : String.valueOf(row.get("site_type"))));
         }

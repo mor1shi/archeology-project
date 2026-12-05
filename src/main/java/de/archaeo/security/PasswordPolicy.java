@@ -8,11 +8,21 @@ public final class PasswordPolicy {
     private PasswordPolicy() {
     }
 
+    /** Убирает ведущие и завершающие пробелы: они не должны считаться частью пароля. */
+    public static char[] normalize(char[] password) {
+        if (password == null) {
+            return new char[0];
+        }
+        String value = new String(password).trim();
+        return value.toCharArray();
+    }
+
     public static boolean isValid(char[] password) {
-        if (password == null || password.length < MIN_LENGTH || password.length > MAX_LENGTH) {
+        char[] value = normalize(password);
+        if (value.length < MIN_LENGTH || value.length > MAX_LENGTH) {
             return false;
         }
-        for (char c : password) {
+        for (char c : value) {
             if (Character.isWhitespace(c) || Character.isISOControl(c)) {
                 return false;
             }

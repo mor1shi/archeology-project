@@ -129,8 +129,8 @@ public final class StaticMapCanvas extends Canvas {
     }
 
     public void draw() {
-        double width = getWidth();
-        double height = getHeight();
+        double width = Math.min(getWidth(), 8000);
+        double height = Math.min(getHeight(), 6000);
         if (width <= 0 || height <= 0) {
             return;
         }

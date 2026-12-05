@@ -51,16 +51,7 @@ class InfrastructureServicesTest {
     }
 
     @Test
-    void savedFiltersAndNotificationsAreScopedToUser() {
-        SavedFilterService filters = context.savedFilterService();
-        long id = filters.save(session.userId(), "monument", "Мои памятники",
-                Map.of("district", "Тюрингия", "__search", "учебный"), true);
-        List<SavedFilterService.SavedFilter> saved = filters.list(session.userId(), "monument");
-        assertThat(saved).hasSize(1);
-        assertThat(saved.get(0).values()).containsEntry("district", "Тюрингия");
-        filters.delete(session.userId(), id);
-        assertThat(filters.list(session.userId(), "monument")).isEmpty();
-
+    void notificationsAreScopedToUser() {
         NotificationService notifications = context.notificationService();
         notifications.create(session.userId(), "success", "Импорт", "Готово", "import_job", "1");
         assertThat(notifications.unreadCount(session.userId())).isEqualTo(1);

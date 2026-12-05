@@ -63,7 +63,7 @@
                         styleClass="primary-button"/>
 
                 <HBox alignment="CENTER_LEFT" spacing="6.0">
-                    <Label fx:id="registerHint" styleClass="muted small"/>
+                    <Label fx:id="registerHint" styleClass="muted small register-hint"/>
                     <Button fx:id="registerButton" styleClass="link-button"/>
                 </HBox>
 

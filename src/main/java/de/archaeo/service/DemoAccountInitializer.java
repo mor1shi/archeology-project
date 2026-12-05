@@ -116,9 +116,9 @@ public final class DemoAccountInitializer {
             new DemoAccount("admin", "admin", "admin",
                     "Администратор системы", "admin@example.org", null, false),
             new DemoAccount("manager", "manager", "manager",
-                    "Маркус Вебер", "manager@example.org", 2, false),
+                    "Маркус Вебер", "manager@example.org", null, false),
             new DemoAccount("operator", "operator", "operator",
-                    "Анна Мюллер", "operator@example.org", 1, false),
+                    "Анна Мюллер", "operator@example.org", null, false),
             new DemoAccount("guest", "guest", "guest",
                     "Гость", "guest@example.org", null, false)
     );

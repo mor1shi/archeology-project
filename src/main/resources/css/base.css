@@ -1072,3 +1072,7 @@
     -fx-text-fill: white;
     -fx-background-radius: 10;
 }
+
+.register-hint {
+    -fx-text-fill: -muted;
+}

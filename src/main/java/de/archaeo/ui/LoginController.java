@@ -269,6 +269,7 @@ public final class LoginController {
         applyThemeText();
         showPasswordCheck.setText(messages.get("login.showPassword"));
         registerHint.setText(messages.get("login.noAccount"));
+        registerHint.setStyle("-fx-text-fill: #7B755F;");
         registerButton.setText(messages.get("login.register"));
         boolean registration = context.settingsService().getBoolean("registration.enabled", true);
         registerHint.setVisible(registration);

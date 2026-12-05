@@ -27,7 +27,6 @@ import de.archaeo.service.DemoAccountInitializer;
 import de.archaeo.service.NotificationService;
 import de.archaeo.service.PhotoService;
 import de.archaeo.service.RegistrationService;
-import de.archaeo.service.SavedFilterService;
 import de.archaeo.service.SettingsService;
 import de.archaeo.service.UserProfileService;
 import de.archaeo.security.AuthSession;
@@ -63,7 +62,6 @@ public final class AppContext implements AutoCloseable {
     private AuditService auditService;
     private DemoAccountInitializer demoAccountInitializer;
     private UserProfileService userProfileService;
-    private SavedFilterService savedFilterService;
     private NotificationService notificationService;
     private RegistrationService registrationService;
     private SyncService backgroundSyncService;
@@ -133,7 +131,6 @@ public final class AppContext implements AutoCloseable {
             auditService = new AuditService(jpa, auditRepository);
             userProfileService = new UserProfileService(jpa, users, secretVault,
                     new TotpService(), activeDataSource);
-            savedFilterService = new SavedFilterService(activeDataSource, activeKind);
             notificationService = new NotificationService(activeDataSource, activeKind);
             apiCacheService = new ApiCacheService(activeDataSource, activeKind);
             apiConfigService = new ApiConfigService(activeDataSource, activeKind, secretVault);
@@ -300,10 +297,6 @@ public final class AppContext implements AutoCloseable {
 
     public UserProfileService userProfileService() {
         return requireInitialized(userProfileService, "профиль пользователя");
-    }
-
-    public SavedFilterService savedFilterService() {
-        return requireInitialized(savedFilterService, "сохранённые фильтры");
     }
 
     public NotificationService notificationService() {

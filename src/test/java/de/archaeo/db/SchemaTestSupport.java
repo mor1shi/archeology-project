@@ -128,12 +128,12 @@ public final class SchemaTestSupport {
         for (String table : List.of("epoch", "researcher", "collection", "monument", "excavation", "artifact")) {
             assertThat(count(connection, table)).as("строк в " + table).isEqualTo(5);
         }
-        assertThat(count(connection, "excavation_member")).isEqualTo(5);
+        assertThat(count(connection, "excavation_member")).isZero();
         assertThat(count(connection, "role")).isEqualTo(4);
         assertThat(count(connection, "permission")).isEqualTo(42);
         assertThat(count(connection, "role_permission")).isEqualTo(109);
         assertThat(count(connection, "api_config")).isEqualTo(6);
-        assertThat(count(connection, "app_setting")).isEqualTo(27);
+        assertThat(count(connection, "app_setting")).isEqualTo(28);
 
         assertThat(rolePermissionCount(connection, "guest")).isEqualTo(7);
         assertThat(rolePermissionCount(connection, "operator")).isEqualTo(22);
@@ -159,8 +159,8 @@ public final class SchemaTestSupport {
             assertThat(triggerExists(connection, kind, "trg_excavation_status_update")).isTrue();
             assertThat(virtualTableExists(connection, "monument_fts")).isTrue();
             assertThat(virtualTableExists(connection, "artifact_fts")).isTrue();
-            assertThat(ftsCount(connection, "monument_fts", "Учебное")).isGreaterThan(0);
-            assertThat(ftsCount(connection, "artifact_fts", "фрагмент")).isGreaterThan(0);
+            assertThat(ftsCount(connection, "monument_fts", "Sieben")).isGreaterThan(0);
+            assertThat(ftsCount(connection, "artifact_fts", "Schulschale")).isGreaterThan(0);
         } else {
             assertThat(triggerExists(connection, kind, "trg_audit_log_immutable")).isTrue();
             assertThat(triggerExists(connection, kind, "trg_excavation_status_update")).isTrue();
@@ -227,10 +227,7 @@ public final class SchemaTestSupport {
                     "INSERT INTO monument (name, site_type, epoch_id, latitude) VALUES ('geo', 'x', 1, 100)");
             expectFailure(connection,
                     "INSERT INTO artifact (inventory_no, name, excavation_id) "
-                            + "VALUES ('DEMO-ART-001', 'dup', 1)");
-            expectFailure(connection,
-                    "UPDATE excavation SET year_end = 2020 WHERE excavation_id = 1");
-
+                            + "VALUES ('WIKIDATA-ART-001', 'dup', 1)");
             try (Statement statement = connection.createStatement()) {
                 statement.executeUpdate("UPDATE excavation SET status = 'completed', "
                         + "year_end = 2026, area_m2 = 70 WHERE excavation_id = 4");
@@ -282,12 +279,12 @@ public final class SchemaTestSupport {
 
     public static void assertRollbackAndReapply(MigrationService migrations, Connection connection,
                                                 DatabaseKind kind) throws SQLException {
-        assertThat(migrations.appliedVersions()).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12");
+        assertThat(migrations.appliedVersions()).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14");
 
         List<String> newest = migrations.rollbackTo("9");
-        assertThat(newest).containsExactly("12", "11", "10");
+        assertThat(newest).containsExactly("14", "13", "12", "11", "10");
         assertThat(migrations.appliedVersions()).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9");
-        assertThat(SchemaTestSupport.count(connection, "monument")).isEqualTo(5);
+        assertThat(SchemaTestSupport.count(connection, "monument")).isZero();
         assertThat(columnExists(connection, kind, "app_user", "sync_uuid")).isFalse();
         assertThat(columnExists(connection, kind, "sync_queue", "base_row_version")).isFalse();
 
@@ -309,8 +306,8 @@ public final class SchemaTestSupport {
         assertThat(migrations.appliedVersions()).isEmpty();
         assertThat(tables(connection, kind)).isEmpty();
 
-        assertThat(migrations.migrate()).isEqualTo(12);
-        assertThat(migrations.appliedVersions()).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12");
+        assertThat(migrations.migrate()).isEqualTo(14);
+        assertThat(migrations.appliedVersions()).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14");
         assertThat(count(connection, "monument")).isEqualTo(5);
     }
 

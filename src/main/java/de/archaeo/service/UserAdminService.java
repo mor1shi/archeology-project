@@ -66,7 +66,7 @@ public final class UserAdminService {
              PreparedStatement statement = connection.prepareStatement(sql,
                      java.sql.Statement.RETURN_GENERATED_KEYS)) {
             statement.setString(1, login.trim().toLowerCase());
-            statement.setString(2, hasher.hash(password.toCharArray()));
+            statement.setString(2, hasher.hash(de.archaeo.security.PasswordPolicy.normalize(password.toCharArray())));
             statement.setString(3, email == null || email.isBlank() ? null : email.trim());
             statement.setString(4, roleCode);
             statement.setString(5, fullName == null || fullName.isBlank() ? login : fullName.trim());
@@ -108,7 +108,7 @@ public final class UserAdminService {
         }
         run("UPDATE app_user SET password_hash = ?, must_change_password = 0, failed_attempts = 0, "
                 + "locked_until = NULL, row_version = row_version + 1 WHERE user_id = ?", statement -> {
-            statement.setString(1, hasher.hash(password.toCharArray()));
+            statement.setString(1, hasher.hash(de.archaeo.security.PasswordPolicy.normalize(password.toCharArray())));
             statement.setInt(2, userId);
         });
         revokeSessions(userId);

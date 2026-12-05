@@ -28,6 +28,8 @@ class PasswordHasherTest {
         assertThat(PasswordPolicy.isValid("1234".toCharArray())).isTrue();
         assertThat(PasswordPolicy.isValid("With Space".toCharArray())).isFalse();
         assertThat(PasswordPolicy.isValid(null)).isFalse();
+        assertThat(PasswordPolicy.isValid("  abcd  ".toCharArray())).isTrue();
+        assertThat(PasswordPolicy.normalize("  abcd  ".toCharArray())).containsExactly('a', 'b', 'c', 'd');
     }
 
 }

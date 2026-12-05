@@ -66,8 +66,8 @@ public final class StaticMapView extends BorderPane {
         canvas.setOnOpen(id -> openDetail.accept(id));
         StackPane center = new StackPane(canvas);
         center.setMinHeight(420);
-        canvas.widthProperty().bind(center.widthProperty());
-        canvas.heightProperty().bind(center.heightProperty());
+        canvas.widthProperty().bind(javafx.beans.binding.Bindings.min(8000, center.widthProperty()));
+        canvas.heightProperty().bind(javafx.beans.binding.Bindings.min(6000, center.heightProperty()));
         VBox zoom = new VBox(6,
                 Ui.button("+", null, "secondary-button"),
                 Ui.button("−", null, "secondary-button"),

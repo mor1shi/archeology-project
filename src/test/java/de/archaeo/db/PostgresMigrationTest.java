@@ -53,14 +53,14 @@ class PostgresMigrationTest {
     void migratesSchemaAndSeedData() throws Exception {
         PGSimpleDataSource dataSource = dataSource("schema");
         MigrationService migrations = new MigrationService(dataSource, DatabaseKind.POSTGRES);
-        assertThat(migrations.migrate()).isEqualTo(12);
+        assertThat(migrations.migrate()).isEqualTo(14);
         migrations.validate();
 
         try (Connection connection = dataSource.getConnection()) {
             SchemaTestSupport.assertBaseline(connection, DatabaseKind.POSTGRES);
         }
         assertThat(migrations.appliedVersions())
-                .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12");
+                .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14");
     }
 
     @Test
