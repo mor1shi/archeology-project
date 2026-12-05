@@ -279,12 +279,16 @@ public final class SchemaTestSupport {
 
     public static void assertRollbackAndReapply(MigrationService migrations, Connection connection,
                                                 DatabaseKind kind) throws SQLException {
-        assertThat(migrations.appliedVersions()).containsExactly("1", "2", "3", "4", "5", "6", "7", "8");
+        assertThat(migrations.appliedVersions()).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9");
 
-        List<String> rolledBack = migrations.rollbackTo("7");
-        assertThat(rolledBack).containsExactly("8");
-        assertThat(migrations.appliedVersions()).containsExactly("1", "2", "3", "4", "5", "6", "7");
+        List<String> rolledBack = migrations.rollbackTo("8");
+        assertThat(rolledBack).containsExactly("9");
+        assertThat(migrations.appliedVersions()).containsExactly("1", "2", "3", "4", "5", "6", "7", "8");
         assertThat(count(connection, "monument")).isEqualTo(5);
+
+        List<String> rolledBack8 = migrations.rollbackTo("7");
+        assertThat(rolledBack8).containsExactly("8");
+        assertThat(migrations.appliedVersions()).containsExactly("1", "2", "3", "4", "5", "6", "7");
         if (kind == DatabaseKind.SQLITE) {
             assertThat(virtualTableExists(connection, "monument_fts")).isFalse();
             try (Statement statement = connection.createStatement();
@@ -300,8 +304,8 @@ public final class SchemaTestSupport {
         assertThat(migrations.appliedVersions()).isEmpty();
         assertThat(tables(connection, kind)).isEmpty();
 
-        assertThat(migrations.migrate()).isEqualTo(8);
-        assertThat(migrations.appliedVersions()).containsExactly("1", "2", "3", "4", "5", "6", "7", "8");
+        assertThat(migrations.migrate()).isEqualTo(9);
+        assertThat(migrations.appliedVersions()).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9");
         assertThat(count(connection, "monument")).isEqualTo(5);
     }
 }
