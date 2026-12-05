@@ -40,6 +40,21 @@ import java.io.StringWriter;
  * отзывчивым. После готовности показывается экран входа, затем главное окно.</p>
  */
 public class App extends Application {
+    static {
+        // Logback инициализируется до первого Logger; передаём ему каталог
+        // данных из окружения как можно раньше, чтобы не писать в ~/.archaeo
+        // при запуске с ARCHAEO_DATA_DIR.
+        if (System.getProperty("archaeo.logs.dir") == null) {
+            String explicit = System.getenv("ARCHAEO_LOGS_DIR");
+            String data = System.getenv("ARCHAEO_DATA_DIR");
+            if (explicit != null && !explicit.isBlank()) {
+                System.setProperty("archaeo.logs.dir", explicit);
+            } else if (data != null && !data.isBlank()) {
+                System.setProperty("archaeo.logs.dir", java.nio.file.Path.of(data, "logs").toString());
+            }
+        }
+    }
+
     private static final Logger log = LoggerFactory.getLogger(App.class);
 
     private AppConfig config;
@@ -148,11 +163,13 @@ public class App extends Application {
             MainController controller = new MainController(
                     context, session, messages, themeManager,
                     this::onLoggedOut,
-                    this::rebuildMain
+                    this::rebuildMain,
+                    refreshed -> currentSession = refreshed
             );
             loader.setController(controller);
             Scene scene = new Scene(loader.load(), 1440, 900);
             themeManager.apply(scene);
+            controller.installHotkeys(scene);
             primaryStage.setScene(scene);
             primaryStage.setTitle(messages.get("app.title") + " — " + session.displayName());
             if (!mainWindowInitialized) {
