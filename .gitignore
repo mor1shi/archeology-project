@@ -14,3 +14,5 @@ config.properties
 local.properties
 .env
 .DS_Store
+.local-data/
+.local-data-online/

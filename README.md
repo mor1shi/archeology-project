@@ -44,6 +44,12 @@ SQLCipher и др.).
 - Для Linux app-image нужен `jpackage` из JDK 21; на Void Linux без `jmods`
   используется `--runtime-image` на установленный JDK.
 
+## IntelliJ IDEA
+
+Готовые конфигурации: `.run/Archaeo SQLite.run.xml` и
+`.run/Archaeo PostgreSQL.run.xml`; подробная инструкция —
+[`project-guide/ide-intellij.md`](project-guide/ide-intellij.md).
+
 ## Быстрый старт (SQLite / standalone)
 
 ```bash

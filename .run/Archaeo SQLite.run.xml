@@ -1,0 +1,15 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="Archaeo · SQLite (standalone)" type="Application" factoryName="Application">
+    <option name="MAIN_CLASS_NAME" value="de.archaeo.Launcher" />
+    <module name="archaeo" />
+    <option name="VM_PARAMETERS" value="-Dfile.encoding=UTF-8" />
+    <envs>
+      <env name="ARCHAEO_DB_MODE" value="standalone" />
+      <env name="ARCHAEO_DATA_DIR" value="$PROJECT_DIR$/.local-data" />
+      <env name="ARCHAEO_LOGS_DIR" value="$PROJECT_DIR$/.local-data/logs" />
+    </envs>
+    <method v="2">
+      <option name="Make" enabled="true" />
+    </method>
+  </configuration>
+</component>
