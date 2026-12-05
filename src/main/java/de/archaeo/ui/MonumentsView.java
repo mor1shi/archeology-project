@@ -126,12 +126,14 @@ public final class MonumentsView extends BorderPane {
         busy.setPrefSize(22, 22);
         Button reset = resetButton();
         Button table = tableToggleButton();
+        Button loadFromApi = apiButton();
         HBox toolbar = Ui.toolbar(
                 search,
                 Ui.spacer(),
                 busy,
                 reset,
                 table,
+                loadFromApi,
                 newButton()
         );
         search.setPromptText(messages.get("cards.search"));
@@ -191,6 +193,18 @@ public final class MonumentsView extends BorderPane {
                 showCards();
                 button.setGraphic(Ui.icon(FontAwesomeSolid.TH_LARGE, 14));
             }
+        });
+        return button;
+    }
+
+    private Button apiButton() {
+        Button button = Ui.button(messages.get("api.button"), FontAwesomeSolid.CLOUD_DOWNLOAD_ALT,
+                "secondary-button");
+        button.setOnAction(event -> {
+            ApiCatalogDialog dialog = new ApiCatalogDialog(context, session, messages,
+                    EntityType.MONUMENT, null, this::reload);
+            dialog.initOwner(window());
+            dialog.showAndWait();
         });
         return button;
     }

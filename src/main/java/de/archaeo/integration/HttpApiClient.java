@@ -26,7 +26,7 @@ import java.util.concurrent.ThreadLocalRandom;
  */
 public final class HttpApiClient {
     private static final Logger log = LoggerFactory.getLogger(HttpApiClient.class);
-    private static final String USER_AGENT = "ArchaeoDesktop/0.1 (educational desktop catalogue; contact: admin@example.org)";
+    private static final String USER_AGENT = "ArchaeoDesktop/1.3 (offline desktop catalogue)";
 
     private final ApiConfigService configs;
     private final ApiCacheService cache;

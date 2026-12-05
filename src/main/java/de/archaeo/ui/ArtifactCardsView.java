@@ -52,7 +52,7 @@ public final class ArtifactCardsView extends BorderPane {
     private final CrudService crud;
     private final Consumer<Long> openDetail;
     private final FlowPane cards = new FlowPane(14, 14);
-    private final FlowPane filters = new FlowPane(8, 8);
+    private final HBox filters = new HBox(8);
     private final Map<String, ComboBox<Option>> filterControls = new LinkedHashMap<>();
     private final TextFieldWithDelay search = new TextFieldWithDelay();
     private final Label pageLabel = new Label();
@@ -113,8 +113,9 @@ public final class ArtifactCardsView extends BorderPane {
         busy.setPrefSize(22, 22);
         Button reset = resetButton();
         Button table = tableToggleButton();
+        Button loadFromApi = apiButton();
         Button create = newButton();
-        HBox toolbar = Ui.toolbar(search, Ui.spacer(), busy, reset, table, create);
+        HBox toolbar = Ui.toolbar(search, Ui.spacer(), busy, reset, table, loadFromApi, create);
         search.setPromptText(messages.get("artifacts.search"));
         search.getStyleClass().add("search-pill");
         search.setMinWidth(320);
@@ -125,17 +126,14 @@ public final class ArtifactCardsView extends BorderPane {
         reset.setTooltip(new Tooltip(messages.get("cards.reset")));
         table.setText("");
         table.setTooltip(new Tooltip(messages.get("cards.table")));
-        filters.setHgap(8);
-        filters.setVgap(8);
-        HBox filterRow = new HBox(8, filters);
-        filterRow.setAlignment(Pos.CENTER_LEFT);
-        filterRow.setPadding(new Insets(0, 0, 12, 0));
+        filters.setAlignment(Pos.CENTER_LEFT);
+        filters.setPadding(new Insets(0, 0, 12, 0));
         search.delayProperty().addListener((observable, oldValue, newValue) -> {
             query = new CrudQuery(newValue, query.filters(), query.deleted(), 0,
                     query.pageSize(), query.sortColumn(), query.ascending());
             reload();
         });
-        return new VBox(8, toolbar, filterRow);
+        return new VBox(8, toolbar, filters);
     }
 
     private void showCards() {
@@ -169,6 +167,18 @@ public final class ArtifactCardsView extends BorderPane {
                 showCards();
                 button.setGraphic(Ui.icon(FontAwesomeSolid.TH_LARGE, 14));
             }
+        });
+        return button;
+    }
+
+    private Button apiButton() {
+        Button button = Ui.button(messages.get("api.button"), FontAwesomeSolid.CLOUD_DOWNLOAD_ALT,
+                "secondary-button");
+        button.setOnAction(event -> {
+            ApiCatalogDialog dialog = new ApiCatalogDialog(context, session, messages,
+                    EntityType.ARTIFACT, null, this::reload);
+            dialog.initOwner(window());
+            dialog.showAndWait();
         });
         return button;
     }

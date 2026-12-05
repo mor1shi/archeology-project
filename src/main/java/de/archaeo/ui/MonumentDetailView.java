@@ -150,8 +150,8 @@ public final class MonumentDetailView extends BorderPane {
                 "secondary-button");
         enrich.setDisable(!session.can("api.sync"));
         enrich.setOnAction(event -> {
-            EnrichmentDialog dialog = new EnrichmentDialog(context, session, messages, monumentId,
-                    Ui.text(data.row().get("name")));
+            ApiCatalogDialog dialog = new ApiCatalogDialog(context, session, messages,
+                    EntityType.MONUMENT, monumentId, this::load);
             dialog.initOwner(getScene() == null ? null : getScene().getWindow());
             dialog.showAndWait();
             load();

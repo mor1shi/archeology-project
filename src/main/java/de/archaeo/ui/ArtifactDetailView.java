@@ -109,7 +109,7 @@ public final class ArtifactDetailView extends BorderPane {
         meta.getStyleClass().add("muted");
         title.getChildren().addAll(name, meta);
         header.getChildren().addAll(back, title, Ui.spacer(),
-                sourceBadge(row), editButton(row));
+                sourceBadge(row), loadFromApiButton(), editButton(row));
         content.setPadding(new Insets(0));
         content.getChildren().add(header);
 
@@ -124,6 +124,20 @@ public final class ArtifactDetailView extends BorderPane {
         );
         VBox.setVgrow(tabs, Priority.ALWAYS);
         content.getChildren().add(tabs);
+    }
+
+    private Button loadFromApiButton() {
+        Button load = Ui.button(messages.get("api.button"), FontAwesomeSolid.CLOUD_DOWNLOAD_ALT,
+                "secondary-button");
+        load.setDisable(!session.can("api.sync"));
+        load.setOnAction(event -> {
+            ApiCatalogDialog dialog = new ApiCatalogDialog(context, session, messages,
+                    EntityType.ARTIFACT, artifactId, this::load);
+            dialog.initOwner(window());
+            dialog.showAndWait();
+            load();
+        });
+        return load;
     }
 
     private Button editButton(CrudRow row) {

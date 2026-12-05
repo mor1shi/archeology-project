@@ -51,12 +51,77 @@ public final class IntegrationService {
         return europeana.search(text, 20);
     }
 
+    public List<WikidataClient.ExternalEntity> searchGermanMonuments(String text, boolean withImage) {
+        return wikidata.germanMonuments(text, withImage, 100);
+    }
+
+    public List<WikidataClient.ExternalEntity> searchGermanArtifacts(String text, boolean withImage) {
+        return wikidata.germanArtifacts(text, withImage, 100);
+    }
+
+    public long importMonument(WikidataClient.ExternalEntity entity, Object epochId) {
+        Map<String, Object> values = new LinkedHashMap<>();
+        values.put("name", blank(entity.label(), entity.id()));
+        values.put("site_type", "Археологический памятник");
+        values.put("epoch_id", epochId);
+        values.put("district", null);
+        values.put("latitude", entity.latitude());
+        values.put("longitude", entity.longitude());
+        values.put("description", blank(entity.description(), null));
+        values.put("protection_status", null);
+        values.put("wikidata_id", entity.id());
+        values.put("image_url", entity.imageUrl());
+        return ((Number) crud.create(EntityType.MONUMENT, values)).longValue();
+    }
+
+    public long importArtifact(WikidataClient.ExternalEntity entity, Object excavationId, Object epochId) {
+        Map<String, Object> values = new LinkedHashMap<>();
+        values.put("inventory_no", "API-" + entity.id());
+        values.put("name", blank(entity.label(), entity.id()));
+        values.put("artifact_type", "Артефакт");
+        values.put("material", null);
+        values.put("size_cm", null);
+        values.put("excavation_id", excavationId);
+        values.put("epoch_id", epochId);
+        values.put("collection_id", null);
+        values.put("storage_place", null);
+        values.put("source_api", WikidataClient.SOURCE);
+        values.put("external_item_id", entity.id());
+        values.put("image_url", entity.imageUrl());
+        values.put("found_date", null);
+        values.put("description", blank(entity.description(), null));
+        return ((Number) crud.create(EntityType.ARTIFACT, values)).longValue();
+    }
+
+    public long applyArtifactWikidata(long artifactId, WikidataClient.ExternalEntity entity) {
+        CrudRow current = crud.get(EntityType.ARTIFACT, artifactId);
+        if (current == null) {
+            throw new IllegalArgumentException("Артефакт не найден");
+        }
+        Map<String, Object> values = currentValues(EntityType.ARTIFACT, current);
+        values.put("source_api", WikidataClient.SOURCE);
+        values.put("external_item_id", entity.id());
+        if (entity.imageUrl() != null) {
+            values.put("image_url", entity.imageUrl());
+        }
+        if ((current.get("description") == null || String.valueOf(current.get("description")).isBlank())
+                && entity.description() != null) {
+            values.put("description", entity.description());
+        }
+        crud.update(EntityType.ARTIFACT, artifactId, values);
+        return artifactId;
+    }
+
+    private static String blank(String value, String fallback) {
+        return value == null || value.isBlank() ? fallback : value;
+    }
+
     public long applyWikidata(long monumentId, WikidataClient.ExternalEntity entity) {
         CrudRow current = crud.get(EntityType.MONUMENT, monumentId);
         if (current == null) {
             throw new IllegalArgumentException("Памятник не найден");
         }
-        Map<String, Object> values = currentValues(current);
+        Map<String, Object> values = currentValues(EntityType.MONUMENT, current);
         values.put("wikidata_id", entity.id());
         if (entity.latitude() != null) {
             values.put("latitude", entity.latitude());
@@ -80,7 +145,7 @@ public final class IntegrationService {
         if (current == null) {
             throw new IllegalArgumentException("Памятник не найден");
         }
-        Map<String, Object> values = currentValues(current);
+        Map<String, Object> values = currentValues(EntityType.MONUMENT, current);
         values.put("osm_id", site.id());
         if (site.latitude() != null) {
             values.put("latitude", site.latitude());
@@ -102,9 +167,9 @@ public final class IntegrationService {
         return ((Number) crud.create(EntityType.COLLECTION, values)).longValue();
     }
 
-    private static Map<String, Object> currentValues(CrudRow row) {
+    private static Map<String, Object> currentValues(EntityType type, CrudRow row) {
         Map<String, Object> values = new LinkedHashMap<>();
-        for (FieldDef field : EntityType.MONUMENT.formFields()) {
+        for (FieldDef field : type.formFields()) {
             if (field.kind() == de.archaeo.domain.meta.FieldKind.TIMESTAMP || field.readOnly()) {
                 continue;
             }

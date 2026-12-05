@@ -131,6 +131,107 @@ public final class WikidataClient {
         }
     }
 
+    /** Все археологические памятники Германии с необязательным текстовым фильтром. */
+    public List<ExternalEntity> germanMonuments(String text, boolean withImage, int limit) {
+        String filter = textFilter(text);
+        String image = withImage
+                ? "?item wdt:P18 ?image ."
+                : "OPTIONAL { ?item wdt:P18 ?image . }";
+        String query = """
+                SELECT DISTINCT ?item ?itemLabel ?desc ?coord ?image WHERE {
+                  ?item wdt:P31/wdt:P279* wd:Q839954 .
+                  ?item wdt:P17 wd:Q183 .
+                  OPTIONAL { ?item wdt:P625 ?coord . }
+                  %s
+                  OPTIONAL { ?item schema:description ?desc FILTER(lang(?desc) = "de") }
+                  SERVICE wikibase:label { bd:serviceParam wikibase:language "de,en". }
+                  %s
+                } LIMIT %d
+                """.formatted(image, filter, Math.max(1, Math.min(limit, 200)));
+        return queryGermany(query, "monuments:" + text + ":" + withImage + ":" + limit);
+    }
+
+    /** Все археологические артефакты, связанные с Германией. */
+    public List<ExternalEntity> germanArtifacts(String text, boolean withImage, int limit) {
+        String filter = textFilter(text);
+        String image = withImage
+                ? "?item wdt:P18 ?image ."
+                : "OPTIONAL { ?item wdt:P18 ?image . }";
+        String query = """
+                SELECT DISTINCT ?item ?itemLabel ?desc ?coord ?image WHERE {
+                  ?item wdt:P31/wdt:P279* wd:Q220659 .
+                  {
+                    ?item wdt:P195 ?museum . ?museum wdt:P17 wd:Q183 .
+                  }
+                  UNION
+                  {
+                    ?item wdt:P189 ?place . ?place wdt:P17 wd:Q183 .
+                  }
+                  OPTIONAL { ?item wdt:P625 ?coord . }
+                  %s
+                  OPTIONAL { ?item schema:description ?desc FILTER(lang(?desc) = "de") }
+                  SERVICE wikibase:label { bd:serviceParam wikibase:language "de,en". }
+                  %s
+                } LIMIT %d
+                """.formatted(image, filter, Math.max(1, Math.min(limit, 200)));
+        return queryGermany(query, "artifacts:" + text + ":" + withImage + ":" + limit);
+    }
+
+    private List<ExternalEntity> queryGermany(String query, String cacheKey) {
+        String url = SPARQL + "?format=json&query=" + URLEncoder.encode(query, StandardCharsets.UTF_8);
+        HttpApiClient.ApiResponse response = http.get(SOURCE, cacheKey,
+                URI.create(url), Map.of("Accept", "application/sparql-results+json"), TTL);
+        try {
+            JsonNode root = JSON.readTree(response.body());
+            List<ExternalEntity> result = new ArrayList<>();
+            java.util.Set<String> seen = new java.util.HashSet<>();
+            for (JsonNode binding : root.path("results").path("bindings")) {
+                String uri = binding.path("item").path("value").asText("");
+                if (uri.isBlank()) {
+                    continue;
+                }
+                String qid = uri.contains("/") ? uri.substring(uri.lastIndexOf('/') + 1) : uri;
+                if (!seen.add(qid)) {
+                    continue;
+                }
+                String coord = binding.path("coord").path("value").asText("");
+                Double lat = null;
+                Double lon = null;
+                if (coord.startsWith("Point(")) {
+                    String[] parts = coord.substring(6, coord.length() - 1).split(" ");
+                    if (parts.length == 2) {
+                        lon = Double.parseDouble(parts[0]);
+                        lat = Double.parseDouble(parts[1]);
+                    }
+                }
+                String image = binding.has("image")
+                        ? "https://commons.wikimedia.org/wiki/Special:FilePath/"
+                        + URLEncoder.encode(binding.path("image").path("value").asText(),
+                        StandardCharsets.UTF_8)
+                        : null;
+                result.add(new ExternalEntity(qid,
+                        binding.path("itemLabel").path("value").asText(qid),
+                        binding.path("desc").path("value").asText(""),
+                        lat, lon, image, response.fromCache(), response.fetchedAt()));
+            }
+            return result;
+        } catch (Exception e) {
+            throw new HttpApiClient.ApiException("Некорректный SPARQL-ответ Wikidata", e);
+        }
+    }
+
+    private static String textFilter(String text) {
+        if (text == null || text.isBlank()) {
+            return "";
+        }
+        String safe = text.trim()
+                .replace("\\", "\\\\")
+                .replace("\"", "\\\"")
+                .replace("\n", " ")
+                .replace("\r", " ");
+        return "FILTER(CONTAINS(LCASE(?itemLabel), LCASE(\"" + safe + "\")))";
+    }
+
     private static String localLabel(JsonNode labels) {
         if (labels.has("de")) {
             return labels.path("de").path("value").asText();

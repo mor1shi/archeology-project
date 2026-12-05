@@ -11,8 +11,12 @@ import javafx.scene.control.TextArea;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
+import javafx.scene.layout.VBox;
+import javafx.animation.PauseTransition;
+import javafx.util.Duration;
+import javafx.stage.Popup;
+import javafx.stage.Screen;
 import javafx.stage.Window;
-import org.controlsfx.control.Notifications;
 import org.kordamp.ikonli.fontawesome5.FontAwesomeSolid;
 import org.kordamp.ikonli.javafx.FontIcon;
 
@@ -22,6 +26,8 @@ import java.util.Optional;
 
 /** Небольшие общие элементы JavaFX, чтобы экраны выглядели одинаково. */
 public final class Ui {
+    private static final java.util.List<Popup> ACTIVE_TOASTS = new java.util.ArrayList<>();
+
     private Ui() {
     }
 
@@ -66,21 +72,62 @@ public final class Ui {
     }
 
     public static void info(Window owner, String title, String text) {
-        Notifications.create().title(title).text(text).owner(owner)
-                .position(Pos.TOP_RIGHT).hideAfter(javafx.util.Duration.seconds(5))
-                .showInformation();
+        toast(owner, title, text, "#6F8FAF", 5);
     }
 
     public static void success(Window owner, String title, String text) {
-        Notifications.create().title(title).text(text).owner(owner)
-                .position(Pos.TOP_RIGHT).hideAfter(javafx.util.Duration.seconds(4))
-                .showConfirm();
+        toast(owner, title, text, "#6F7F5E", 4);
     }
 
     public static void warning(Window owner, String title, String text) {
-        Notifications.create().title(title).text(text).owner(owner)
-                .position(Pos.TOP_RIGHT).hideAfter(javafx.util.Duration.seconds(6))
-                .showWarning();
+        toast(owner, title, text, "#BF9959", 6);
+    }
+
+    private static void toast(Window owner, String title, String text, String accent, int seconds) {
+        boolean dark = owner != null && owner.getScene() != null
+                && owner.getScene().getStylesheets().toString().contains("dark.css");
+        String foreground = dark ? "#FFFFFF" : "#2E2B22";
+        String background = dark ? "#2B2820" : "#F8F6EF";
+        String border = dark ? "#4A4538" : "#C9C4B4";
+
+        Popup popup = new Popup();
+        popup.setAutoHide(true);
+        Label titleLabel = new Label(title);
+        titleLabel.setStyle("-fx-font-weight: bold; -fx-font-size: 13px; "
+                + "-fx-text-fill: " + foreground + "; -fx-effect: null;");
+        Label textLabel = new Label(text == null ? "" : text);
+        textLabel.setWrapText(true);
+        textLabel.setMaxWidth(320);
+        textLabel.setStyle("-fx-font-size: 12px; -fx-text-fill: " + foreground
+                + "; -fx-effect: null;");
+        VBox card = new VBox(3, titleLabel, textLabel);
+        card.setPadding(new javafx.geometry.Insets(12, 16, 12, 16));
+        card.setMaxWidth(360);
+        card.setStyle("-fx-background-color: " + background + ";"
+                + "-fx-background-radius: 12; -fx-border-color: " + border + ";"
+                + "-fx-border-radius: 12; -fx-border-width: 0 0 0 4;"
+                + "-fx-border-color: " + accent + " " + border + " " + border + " " + accent + ";"
+                + "-fx-effect: dropshadow(gaussian, rgba(0,0,0,0.25), 18, 0.1, 0, 6);");
+        card.setOnMouseClicked(event -> popup.hide());
+        popup.getContent().add(card);
+        popup.setOnHidden(event -> ACTIVE_TOASTS.remove(popup));
+
+        int offset = ACTIVE_TOASTS.size() * 82;
+        double x;
+        double y;
+        if (owner != null && owner.isShowing()) {
+            x = owner.getX() + owner.getWidth() - 384;
+            y = owner.getY() + 96 + offset;
+        } else {
+            javafx.geometry.Rectangle2D bounds = Screen.getPrimary().getVisualBounds();
+            x = bounds.getMaxX() - 384;
+            y = bounds.getMinY() + 96 + offset;
+        }
+        ACTIVE_TOASTS.add(popup);
+        popup.show(owner, Math.max(8, x), y);
+        PauseTransition pause = new PauseTransition(Duration.seconds(seconds));
+        pause.setOnFinished(event -> popup.hide());
+        pause.play();
     }
 
     public static void previewImage(Window owner, String location, Messages messages) {
