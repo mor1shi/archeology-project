@@ -9,6 +9,7 @@ import de.archaeo.ui.MainController;
 import de.archaeo.ui.ThemeManager;
 import de.archaeo.ui.WindowState;
 import javafx.application.Application;
+import javafx.application.Platform;
 import javafx.concurrent.Task;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
@@ -74,6 +75,15 @@ public class App extends Application {
 
     @Override
     public void start(Stage stage) {
+        Thread.setDefaultUncaughtExceptionHandler((thread, error) -> {
+            log.error("Необработанное исключение в потоке {}", thread.getName(), error);
+            Runnable show = () -> showError(error);
+            if (Platform.isFxApplicationThread()) {
+                show.run();
+            } else {
+                Platform.runLater(show);
+            }
+        });
         this.primaryStage = stage;
         stage.setMinWidth(1024);
         stage.setMinHeight(768);
