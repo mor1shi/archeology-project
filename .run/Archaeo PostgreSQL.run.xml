@@ -8,8 +8,8 @@
       <env name="ARCHAEO_PG_URL" value="jdbc:postgresql://localhost:5432/archaeo" />
       <env name="ARCHAEO_PG_USER" value="archaeo" />
       <env name="ARCHAEO_PG_PASSWORD" value="archaeo_dev" />
-      <env name="ARCHAEO_DATA_DIR" value="$PROJECT_DIR$/.local-data-online" />
-      <env name="ARCHAEO_LOGS_DIR" value="$PROJECT_DIR$/.local-data-online/logs" />
+      <env name="ARCHAEO_DATA_DIR" value="~/.archaeo-online" />
+      <env name="ARCHAEO_LOGS_DIR" value="~/.archaeo-online/logs" />
     </envs>
     <method v="2">
       <option name="Make" enabled="true" />
