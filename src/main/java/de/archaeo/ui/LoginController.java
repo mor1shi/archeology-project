@@ -58,7 +58,6 @@ public final class LoginController {
     @javafx.fxml.FXML private Label versionLabel;
     @javafx.fxml.FXML private VBox loginCard;
     @javafx.fxml.FXML private VBox passwordStep;
-    @javafx.fxml.FXML private VBox totpStep;
     @javafx.fxml.FXML private Label loginTitle;
     @javafx.fxml.FXML private Label loginSubtitle;
     @javafx.fxml.FXML private Label loginLabel;
@@ -73,20 +72,12 @@ public final class LoginController {
     @javafx.fxml.FXML private Label forgotHint;
     @javafx.fxml.FXML private Label registerHint;
     @javafx.fxml.FXML private Button registerButton;
-    @javafx.fxml.FXML private Label totpTitle;
-    @javafx.fxml.FXML private Label totpHint;
-    @javafx.fxml.FXML private Label totpCodeLabel;
-    @javafx.fxml.FXML private TextField totpField;
-    @javafx.fxml.FXML private Label totpErrorLabel;
-    @javafx.fxml.FXML private Button totpSubmitButton;
-    @javafx.fxml.FXML private Button totpBackButton;
     @javafx.fxml.FXML private Label languageLabel;
     @javafx.fxml.FXML private Button languageButton;
     @javafx.fxml.FXML private Button themeButton;
 
     private final ValidationSupport validation = new ValidationSupport();
     private boolean busy;
-    private LoginOutcome.TotpRequired pendingTotp;
 
     public LoginController(AppContext context, Messages messages, ThemeManager themeManager,
                            Consumer<AuthSession> onLogin, Runnable onRegister,
@@ -110,7 +101,6 @@ public final class LoginController {
         passwordVisibleField.setManaged(false);
 
         loginButton.setMaxWidth(Double.MAX_VALUE);
-        totpSubmitButton.setMaxWidth(Double.MAX_VALUE);
         loginCard.setMaxWidth(420);
         bannerPane.prefWidthProperty().bind(root.widthProperty().multiply(0.5));
         rightPane.prefWidthProperty().bind(root.widthProperty().multiply(0.5));
@@ -200,7 +190,6 @@ public final class LoginController {
         loginField.setOnAction(event -> passwordField.requestFocus());
         passwordField.setOnAction(event -> attemptLogin());
         passwordVisibleField.setOnAction(event -> attemptLogin());
-        totpField.setOnAction(event -> attemptTotp());
 
         showPasswordCheck.selectedProperty().addListener((obs, old, selected) -> {
             if (selected) {
@@ -231,8 +220,6 @@ public final class LoginController {
             context.settingsService().set("app.language", messages.languageCode());
             onLanguageChange.run();
         });
-        totpBackButton.setOnAction(event -> backToPasswordStep());
-        totpSubmitButton.setOnAction(event -> attemptTotp());
     }
 
     private void restoreRememberedLogin() {
@@ -258,11 +245,6 @@ public final class LoginController {
         rememberCheck.setText(messages.get("login.remember"));
         loginButton.setText(messages.get("login.submit"));
         forgotHint.setText(messages.get("login.forgot"));
-        totpTitle.setText(messages.get("login.totp.title"));
-        totpHint.setText(messages.get("login.totp.hint"));
-        totpCodeLabel.setText(messages.get("login.totp.code"));
-        totpSubmitButton.setText(messages.get("login.totp.submit"));
-        totpBackButton.setText(messages.get("login.totp.back"));
         languageLabel.setText(messages.get("login.language"));
         languageButton.setText(messages.isRussian() ? "EN" : "RU");
         languageButton.setTooltip(new Tooltip(messages.get("main.language.toggle")));
@@ -291,8 +273,6 @@ public final class LoginController {
         passwordField.setDisable(value);
         passwordVisibleField.setDisable(value);
         rememberCheck.setDisable(value);
-        totpField.setDisable(value);
-        totpSubmitButton.setDisable(value);
         showPasswordCheck.setDisable(value);
         registerButton.setDisable(value);
     }
@@ -341,10 +321,6 @@ public final class LoginController {
                         remember ? success.session().login() : "");
                 enter(success.session());
             }
-            case LoginOutcome.TotpRequired required -> {
-                setBusy(false);
-                showTotpStep(required);
-            }
             case LoginOutcome.Failure failure -> {
                 setBusy(false);
                 showFailure(failure, errorLabel);
@@ -360,72 +336,6 @@ public final class LoginController {
         onLogin.accept(effective == null ? session : effective);
     }
 
-    private void showTotpStep(LoginOutcome.TotpRequired required) {
-        pendingTotp = required;
-        passwordStep.setVisible(false);
-        passwordStep.setManaged(false);
-        totpStep.setVisible(true);
-        totpStep.setManaged(true);
-        totpHint.setText(messages.get("login.totp.hint") + "\n" + required.displayName()
-                + " · " + required.login());
-        totpField.clear();
-        hideError(totpErrorLabel);
-        totpField.requestFocus();
-    }
-
-    private void backToPasswordStep() {
-        pendingTotp = null;
-        totpStep.setVisible(false);
-        totpStep.setManaged(false);
-        passwordStep.setVisible(true);
-        passwordStep.setManaged(true);
-        hideError(totpErrorLabel);
-        setBusy(false);
-        passwordField.requestFocus();
-    }
-
-    private void attemptTotp() {
-        if (busy || pendingTotp == null) {
-            return;
-        }
-        String code = totpField.getText() == null ? "" : totpField.getText().trim();
-        if (!code.matches("\\d{6}")) {
-            showError(totpErrorLabel, messages.get("login.error.totp"));
-            return;
-        }
-        hideError(totpErrorLabel);
-        setBusy(true);
-        boolean remember = rememberCheck.isSelected();
-        Task<LoginOutcome> task = new Task<>() {
-            @Override
-            protected LoginOutcome call() {
-                return context.authService().completeTotp(pendingTotp.userId(), code, remember);
-            }
-        };
-        task.setOnSucceeded(event -> {
-            LoginOutcome outcome = task.getValue();
-            if (outcome instanceof LoginOutcome.Success success) {
-                context.settingsService().set("auth.remembered_login",
-                        remember ? success.session().login() : "");
-                enter(success.session());
-            } else if (outcome instanceof LoginOutcome.Failure failure) {
-                setBusy(false);
-                showFailure(failure, totpErrorLabel);
-                totpField.clear();
-                totpField.requestFocus();
-            } else {
-                setBusy(false);
-                showError(totpErrorLabel, messages.get("login.error.unknown"));
-            }
-        });
-        task.setOnFailed(event -> {
-            log.error("Сбой проверки TOTP", task.getException());
-            setBusy(false);
-            showError(totpErrorLabel, messages.get("login.error.unknown"));
-        });
-        startDaemon(task);
-    }
-
     private void showFailure(LoginOutcome.Failure failure, Label target) {
         String text = switch (failure.reason()) {
             case INVALID_CREDENTIALS -> messages.get("login.error.invalid")
@@ -435,7 +345,6 @@ public final class LoginController {
             case LOCKED -> messages.format("login.error.locked",
                     Math.max(1, (failure.lockedSeconds() + 59) / 60));
             case ACCOUNT_DISABLED -> messages.get("login.error.disabled");
-            case TOTP_INVALID -> messages.get("login.error.totp");
             case INTERNAL_ERROR -> messages.get("login.error.unknown");
         };
         showError(target, text);

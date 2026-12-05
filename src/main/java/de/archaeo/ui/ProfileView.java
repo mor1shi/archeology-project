@@ -45,7 +45,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 
-/** Полный профиль: данные, аватар, пароль, 2FA, сессии, статистика и журнал. */
+/** Полный профиль: данные, аватар, пароль, сессии, статистика и журнал. */
 public final class ProfileView extends BorderPane {
     private static final ExecutorService DB = Executors.newCachedThreadPool(runnable -> {
         Thread thread = new Thread(runnable, "archaeo-profile");
@@ -65,7 +65,6 @@ public final class ProfileView extends BorderPane {
     private final TextArea about = new TextArea();
     private final StackPane avatar = new StackPane();
     private String avatarPath;
-    private Label totpStatus;
 
     public ProfileView(AppContext context, AuthSession session, Messages messages,
                        Consumer<AuthSession> sessionChanged) {
@@ -242,28 +241,13 @@ public final class ProfileView extends BorderPane {
         });
         passwordRow.getChildren().addAll(change, new Label(messages.get("profile.passwordHint")));
 
-        HBox totpRow = new HBox(10);
-        totpRow.setAlignment(Pos.CENTER_LEFT);
-        totpStatus = new Label(profile.totpEnabled() ? messages.get("profile.totp.on") : messages.get("profile.totp.off"));
-        totpStatus.getStyleClass().add(profile.totpEnabled() ? "status-ok" : "muted");
-        Button totpButton = Ui.button(profile.totpEnabled() ? messages.get("profile.totp.disable")
-                : messages.get("profile.totp.enable"), FontAwesomeSolid.SHIELD_ALT, "secondary-button");
-        totpButton.setOnAction(event -> {
-            if (profile.totpEnabled()) {
-                disableTotp();
-            } else {
-                enableTotp();
-            }
-        });
-        totpRow.getChildren().addAll(totpStatus, totpButton);
-
         Label sessionsTitle = new Label(messages.get("profile.sessions"));
         sessionsTitle.getStyleClass().add("card-heading");
         TableView<UserProfileService.SessionInfo> sessionTable = sessionTable(data.sessions());
         Button revokeOthers = Ui.button(messages.get("profile.revokeOthers"), FontAwesomeSolid.SIGN_OUT_ALT,
                 "secondary-button");
         revokeOthers.setOnAction(event -> revokeOthers());
-        card.getChildren().addAll(heading, passwordRow, totpRow, sessionsTitle, sessionTable, revokeOthers);
+        card.getChildren().addAll(heading, passwordRow, sessionsTitle, sessionTable, revokeOthers);
         return new VBox(card);
     }
 
@@ -391,78 +375,6 @@ public final class ProfileView extends BorderPane {
         } catch (Exception e) {
             Ui.error(window(), messages.get("profile.error"), messages.get("profile.avatar.error"), e);
         }
-    }
-
-    private void enableTotp() {
-        Task<UserProfileService.TotpSetup> task = new Task<>() {
-            @Override
-            protected UserProfileService.TotpSetup call() {
-                return profileService.beginTotpSetup(session.userId());
-            }
-        };
-        task.setOnSucceeded(event -> {
-            UserProfileService.TotpSetup setup = task.getValue();
-            Dialog<Void> dialog = new Dialog<>();
-            dialog.initOwner(window());
-            dialog.setTitle(messages.get("profile.totp.setup"));
-            dialog.getDialogPane().getButtonTypes().add(javafx.scene.control.ButtonType.CANCEL);
-            VBox box = new VBox(10);
-            box.setPadding(new Insets(12));
-            Label hint = new Label(messages.get("profile.totp.hint"));
-            hint.setWrapText(true);
-            ImageView qr = new ImageView(new Image(new java.io.ByteArrayInputStream(setup.qrPng())));
-            qr.setFitWidth(230);
-            qr.setFitHeight(230);
-            Label secret = new Label(setup.secret());
-            secret.getStyleClass().add("detail-coordinates");
-            TextField code = new TextField();
-            code.setPromptText(messages.get("profile.totp.code"));
-            Button confirm = Ui.button(messages.get("profile.totp.confirm"), FontAwesomeSolid.CHECK,
-                    "primary-button");
-            confirm.setOnAction(e -> {
-                try {
-                    profileService.finishTotpSetup(session.userId(), code.getText().trim());
-                    dialog.close();
-                    refreshSession();
-                    reload();
-                    Ui.success(window(), messages.get("profile.totp.enabled"), "");
-                } catch (RuntimeException error) {
-                    Ui.error(window(), messages.get("profile.totp.error"), error.getMessage(), error);
-                }
-            });
-            box.getChildren().addAll(hint, qr, secret, code, confirm);
-            dialog.getDialogPane().setContent(box);
-            dialog.showAndWait();
-        });
-        task.setOnFailed(event -> Ui.error(window(), messages.get("profile.error"),
-                messages.get("profile.error.text"), task.getException()));
-        DB.submit(task);
-    }
-
-    private void disableTotp() {
-        TextField code = new TextField();
-        Dialog<Void> dialog = new Dialog<>();
-        dialog.initOwner(window());
-        dialog.setTitle(messages.get("profile.totp.disable"));
-        dialog.getDialogPane().getButtonTypes().add(javafx.scene.control.ButtonType.CANCEL);
-        VBox box = new VBox(10, new Label(messages.get("profile.totp.disableHint")), code);
-        box.setPadding(new Insets(12));
-        Button confirm = Ui.button(messages.get("profile.totp.confirm"), FontAwesomeSolid.SHIELD_ALT,
-                "primary-button");
-        confirm.setOnAction(event -> {
-            try {
-                profileService.disableTotp(session.userId(), code.getText().trim());
-                dialog.close();
-                refreshSession();
-                reload();
-                Ui.success(window(), messages.get("profile.totp.disabled"), "");
-            } catch (RuntimeException error) {
-                Ui.error(window(), messages.get("profile.totp.error"), error.getMessage(), error);
-            }
-        });
-        box.getChildren().add(confirm);
-        dialog.getDialogPane().setContent(box);
-        dialog.showAndWait();
     }
 
     private void revokeOthers() {

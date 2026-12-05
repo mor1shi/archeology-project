@@ -83,9 +83,22 @@ public final class Ui {
                 .showWarning();
     }
 
-    public static void previewImage(Window owner, String path, Messages messages) {
-        javafx.scene.image.Image image = new javafx.scene.image.Image(
-                java.nio.file.Path.of(path).toUri().toString(), false);
+    public static void previewImage(Window owner, String location, Messages messages) {
+        if (location != null && (location.startsWith("http://") || location.startsWith("https://"))) {
+            ImageLoader.load(location, image -> showImage(owner, image, messages),
+                    error -> error(owner, messages.get("photo.preview"), error.getMessage(), error));
+            return;
+        }
+        try {
+            javafx.scene.image.Image image = new javafx.scene.image.Image(
+                    java.nio.file.Path.of(location).toUri().toString(), false);
+            showImage(owner, image, messages);
+        } catch (RuntimeException e) {
+            error(owner, messages.get("photo.preview"), e.getMessage(), e);
+        }
+    }
+
+    private static void showImage(Window owner, javafx.scene.image.Image image, Messages messages) {
         javafx.scene.image.ImageView view = new javafx.scene.image.ImageView(image);
         view.setPreserveRatio(true);
         view.setFitWidth(Math.min(1100, image.getWidth()));

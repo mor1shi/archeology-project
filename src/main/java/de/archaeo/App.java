@@ -13,6 +13,7 @@ import javafx.application.Platform;
 import javafx.concurrent.Task;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
+import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
@@ -191,6 +192,21 @@ public class App extends Application {
         return new double[]{width, height};
     }
 
+    /**
+     * Переиспользует существующую Scene. Смена языка перестраивает только корень
+     * сцены, поэтому окно не выходит из полноэкранного режима и не меняет размер.
+     */
+    private Scene showRoot(Parent root, double[] size) {
+        Scene scene = primaryStage.getScene();
+        if (scene == null) {
+            scene = new Scene(root, size[0], size[1]);
+        } else {
+            scene.setRoot(root);
+        }
+        primaryStage.setScene(scene);
+        return scene;
+    }
+
     private void showLogin() {
         try {
             FXMLLoader loader = new FXMLLoader(App.class.getResource("/fxml/login.fxml"));
@@ -202,9 +218,8 @@ public class App extends Application {
             );
             loader.setController(controller);
             double[] size = sceneSize(1280, 800);
-            Scene scene = new Scene(loader.load(), size[0], size[1]);
+            Scene scene = showRoot(loader.load(), size);
             themeManager.apply(scene);
-            primaryStage.setScene(scene);
             primaryStage.setTitle(messages.get("login.title"));
             if (firstWindow) {
                 primaryStage.setWidth(1280);
@@ -224,9 +239,8 @@ public class App extends Application {
         try {
             RegistrationView view = new RegistrationView(context, messages, this::showLogin);
             double[] size = sceneSize(1280, 800);
-            Scene scene = new Scene(view, size[0], size[1]);
+            Scene scene = showRoot(view, size);
             themeManager.apply(scene);
-            primaryStage.setScene(scene);
             primaryStage.setTitle(messages.get("register.title"));
             primaryStage.show();
         } catch (RuntimeException e) {
@@ -247,10 +261,10 @@ public class App extends Application {
             );
             loader.setController(controller);
             double[] size = sceneSize(1440, 900);
-            Scene scene = new Scene(loader.load(), size[0], size[1]);
+            Scene scene = showRoot(loader.load(), size);
             themeManager.apply(scene);
+            scene.getAccelerators().clear();
             controller.installHotkeys(scene);
-            primaryStage.setScene(scene);
             primaryStage.setTitle(messages.get("main.nav.monuments"));
             if (!mainWindowInitialized) {
                 WindowState.apply(primaryStage, context.settingsService());

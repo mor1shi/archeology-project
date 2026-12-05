@@ -18,7 +18,6 @@ import de.archaeo.repository.SessionRepository;
 import de.archaeo.repository.UserRepository;
 import de.archaeo.security.PasswordHasher;
 import de.archaeo.security.SecretVault;
-import de.archaeo.security.TotpService;
 import de.archaeo.service.ApiCacheService;
 import de.archaeo.service.ApiConfigService;
 import de.archaeo.service.AuditService;
@@ -127,10 +126,10 @@ public final class AppContext implements AutoCloseable {
             AuditRepository auditRepository = new AuditRepository();
             PasswordHasher passwordHasher = new PasswordHasher();
             authService = new AuthService(jpa, users, sessions, auditRepository,
-                    passwordHasher, new TotpService(), secretVault);
+                    passwordHasher);
             auditService = new AuditService(jpa, auditRepository);
             userProfileService = new UserProfileService(jpa, users, secretVault,
-                    new TotpService(), activeDataSource);
+                    activeDataSource);
             notificationService = new NotificationService(activeDataSource, activeKind);
             apiCacheService = new ApiCacheService(activeDataSource, activeKind);
             apiConfigService = new ApiConfigService(activeDataSource, activeKind, secretVault);

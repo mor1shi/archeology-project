@@ -8,7 +8,6 @@ import de.archaeo.security.AuthSession;
 import de.archaeo.security.LoginOutcome;
 import de.archaeo.security.PasswordChangeResult;
 import de.archaeo.security.PermissionGuard;
-import de.archaeo.security.TotpService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -155,37 +154,6 @@ class AuthServiceTest {
             assertThat(((LoginOutcome.Success) changed).session().mustChangePassword()).isFalse();
             assertThat(auth.auditCount("password.changed")).isEqualTo(1);
             assertThat(auth.auditCount("password.change_failed")).isEqualTo(2);
-        }
-    }
-
-    @Test
-    void totpIsRequiredAndVerified() {
-        try (AppContext context = context("totp")) {
-            String secret = new TotpService().generateSecret();
-            UserRepository users = new UserRepository();
-            context.jpa().write(entityManager -> {
-                AppUser user = users.findByLogin(entityManager, "manager").orElseThrow();
-                user.setTotpSecretEnc(context.secretVault().encrypt(secret));
-                user.setTotpEnabled(true);
-                users.save(entityManager, user);
-                return null;
-            });
-
-            AuthService auth = context.authService();
-            LoginOutcome first = auth.login("manager", "manager".toCharArray(), false);
-            assertThat(first).isInstanceOf(LoginOutcome.TotpRequired.class);
-            LoginOutcome.TotpRequired required = (LoginOutcome.TotpRequired) first;
-
-            String valid = new TotpService().codeFor(secret, Instant.now());
-            String invalid = valid.equals("000000") ? "000001" : "000000";
-            LoginOutcome bad = auth.completeTotp(required.userId(), invalid, false);
-            assertThat(bad).isInstanceOf(LoginOutcome.Failure.class);
-            assertThat(((LoginOutcome.Failure) bad).reason()).isEqualTo(LoginOutcome.Reason.TOTP_INVALID);
-
-            LoginOutcome good = auth.completeTotp(required.userId(), valid, false);
-            assertThat(good).isInstanceOf(LoginOutcome.Success.class);
-            assertThat(((LoginOutcome.Success) good).session().login()).isEqualTo("manager");
-            assertThat(auth.auditCount("login.totp_failed")).isEqualTo(1);
         }
     }
 

@@ -3,6 +3,7 @@ package de.archaeo.ui;
 import de.archaeo.AppContext;
 import de.archaeo.domain.dto.CrudQuery;
 import de.archaeo.domain.dto.CrudRow;
+import de.archaeo.domain.dto.Option;
 import de.archaeo.domain.dto.PageResult;
 import de.archaeo.domain.meta.EntityType;
 import de.archaeo.i18n.Messages;
@@ -13,11 +14,12 @@ import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
-import javafx.scene.control.Dialog;
+import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
+import javafx.scene.control.ProgressIndicator;
 import javafx.scene.control.ScrollPane;
-import javafx.scene.control.TextField;
 import javafx.scene.control.Tooltip;
+import javafx.scene.image.ImageView;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
@@ -26,12 +28,18 @@ import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import org.kordamp.ikonli.fontawesome5.FontAwesomeSolid;
 
+import java.nio.file.Path;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Consumer;
 
-/** Карточный каталог артефактов с переключением на таблицу. */
+/** Карточный каталог артефактов: поиск, фильтры, карточки, таблица и создание. */
 public final class ArtifactCardsView extends BorderPane {
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(ArtifactCardsView.class);
     private static final ExecutorService DB = Executors.newCachedThreadPool(runnable -> {
         Thread thread = new Thread(runnable, "archaeo-artifact-cards");
         thread.setDaemon(true);
@@ -42,105 +50,250 @@ public final class ArtifactCardsView extends BorderPane {
     private final AuthSession session;
     private final Messages messages;
     private final CrudService crud;
+    private final Consumer<Long> openDetail;
     private final FlowPane cards = new FlowPane(14, 14);
-    private final TextField search = new TextField();
-    private final Label counter = new Label();
-    private final StackPane host = new StackPane();
-    private final Button toggle;
-    private CrudView table;
-    private boolean cardsVisible = true;
+    private final FlowPane filters = new FlowPane(8, 8);
+    private final Map<String, ComboBox<Option>> filterControls = new LinkedHashMap<>();
+    private final TextFieldWithDelay search = new TextFieldWithDelay();
+    private final Label pageLabel = new Label();
+    private final Label totalLabel = new Label();
+    private final ProgressIndicator busy = new ProgressIndicator();
+    private final AtomicLong requestCounter = new AtomicLong();
+    private final StackPane centerHost = new StackPane();
     private CrudQuery query = new CrudQuery("", Map.of(), false, 0, 24, "name", true);
+    private Map<Long, String> covers = Map.of();
+    private CrudView tableMode;
+    private boolean cardsVisible = true;
 
-    public ArtifactCardsView(AppContext context, AuthSession session, Messages messages) {
+    public ArtifactCardsView(AppContext context, AuthSession session, Messages messages,
+                             Consumer<Long> openDetail) {
         this.context = context;
         this.session = session;
         this.messages = messages;
+        this.openDetail = openDetail;
         this.crud = new CrudService(context.activeDataSource(), context.activeKind(),
                 context.auditService(), session, context.syncService(session));
-        this.toggle = Ui.button(messages.get("cards.table"), FontAwesomeSolid.TABLE, "secondary-button");
-        toggle.setTooltip(new Tooltip(messages.get("cards.table")));
-        toggle.setText("");
-        setTop(header());
-        setCenter(host);
+        getStyleClass().add("cards-page");
+        setTop(buildHeader());
+        setCenter(centerHost);
         showCards();
+        loadFilterOptions();
         reload();
     }
 
-    private Node header() {
-        VBox header = new VBox(8);
+    public void refresh() {
+        if (cardsVisible) {
+            reload();
+        } else if (tableMode != null) {
+            tableMode.refresh();
+        }
+    }
+
+    public void focusSearch() {
+        if (cardsVisible) {
+            search.requestFocus();
+            search.selectAll();
+        } else if (tableMode != null) {
+            tableMode.focusSearch();
+        }
+    }
+
+    public void newRecord() {
+        if (tableMode == null) {
+            tableMode = new CrudView(context, session, EntityType.ARTIFACT);
+        }
+        showTable();
+        tableMode.newRecord();
+    }
+
+    private Node buildHeader() {
+        VBox header = new VBox(10);
+        header.getStyleClass().add("page-header");
+        busy.setVisible(false);
+        busy.setPrefSize(22, 22);
+        Button reset = resetButton();
+        Button table = tableToggleButton();
+        Button create = newButton();
+        HBox toolbar = Ui.toolbar(search, Ui.spacer(), busy, reset, table, create);
         search.setPromptText(messages.get("artifacts.search"));
         search.getStyleClass().add("search-pill");
         search.setMinWidth(320);
+        search.setPrefWidth(520);
         search.setMaxWidth(Double.MAX_VALUE);
         HBox.setHgrow(search, Priority.ALWAYS);
-        search.textProperty().addListener((observable, oldValue, value) -> {
-            query = new CrudQuery(value, query.filters(), false, 0,
+        reset.setText("");
+        reset.setTooltip(new Tooltip(messages.get("cards.reset")));
+        table.setText("");
+        table.setTooltip(new Tooltip(messages.get("cards.table")));
+        filters.setHgap(8);
+        filters.setVgap(8);
+        HBox filterRow = new HBox(8, filters);
+        filterRow.setAlignment(Pos.CENTER_LEFT);
+        filterRow.setPadding(new Insets(0, 0, 12, 0));
+        search.delayProperty().addListener((observable, oldValue, newValue) -> {
+            query = new CrudQuery(newValue, query.filters(), query.deleted(), 0,
                     query.pageSize(), query.sortColumn(), query.ascending());
             reload();
         });
-        toggle.setOnAction(event -> {
-            if (cardsVisible) {
-                showTable();
-            } else {
-                showCards();
-            }
-        });
-        HBox row = Ui.toolbar(search, Ui.spacer(), counter, toggle);
-        header.getChildren().add(row);
-        return header;
+        return new VBox(8, toolbar, filterRow);
     }
 
     private void showCards() {
         cardsVisible = true;
+        VBox content = new VBox(10);
         cards.getStyleClass().add("card-grid");
         ScrollPane scroll = new ScrollPane(cards);
         scroll.setFitToWidth(true);
         scroll.getStyleClass().add("content-scroll");
         cards.prefWrapLengthProperty().bind(scroll.widthProperty().subtract(24));
         VBox.setVgrow(scroll, Priority.ALWAYS);
-        VBox content = new VBox(10, scroll, pager());
-        host.getChildren().setAll(content);
-        toggle.setGraphic(Ui.icon(FontAwesomeSolid.TABLE, 14));
+        content.getChildren().addAll(scroll, buildPager());
+        centerHost.getChildren().setAll(content);
     }
 
     private void showTable() {
         cardsVisible = false;
-        if (table == null) {
-            table = new CrudView(context, session, EntityType.ARTIFACT);
+        if (tableMode == null) {
+            tableMode = new CrudView(context, session, EntityType.ARTIFACT);
         }
-        host.getChildren().setAll(table);
-        toggle.setGraphic(Ui.icon(FontAwesomeSolid.TH_LARGE, 14));
-        table.refresh();
+        centerHost.getChildren().setAll(tableMode);
     }
 
-    private Node pager() {
-        HBox pager = new HBox(8, Ui.spacer(), counter);
-        pager.setAlignment(Pos.CENTER_RIGHT);
-        return pager;
+    private Button tableToggleButton() {
+        Button button = Ui.button(messages.get("cards.table"), FontAwesomeSolid.TABLE, "secondary-button");
+        button.setOnAction(event -> {
+            if (cardsVisible) {
+                showTable();
+                button.setGraphic(Ui.icon(FontAwesomeSolid.TABLE, 14));
+            } else {
+                showCards();
+                button.setGraphic(Ui.icon(FontAwesomeSolid.TH_LARGE, 14));
+            }
+        });
+        return button;
     }
 
-    private void reload() {
-        Task<PageResult<CrudRow>> task = new Task<>() {
+    private Button newButton() {
+        Button button = Ui.button(messages.get("cards.create"), FontAwesomeSolid.PLUS, "primary-button");
+        button.setDisable(!session.can("entity.artifact.create"));
+        button.setOnAction(event -> newRecord());
+        return button;
+    }
+
+    private Button resetButton() {
+        Button button = Ui.button(messages.get("cards.reset"), FontAwesomeSolid.TIMES, "secondary-button");
+        button.setOnAction(event -> {
+            filterControls.values().forEach(combo -> combo.setValue(null));
+            search.clear();
+            query = new CrudQuery("", Map.of(), false, 0, query.pageSize(), "name", true);
+            reload();
+        });
+        return button;
+    }
+
+    private void loadFilterOptions() {
+        Task<Map<String, List<Option>>> task = new Task<>() {
             @Override
-            protected PageResult<CrudRow> call() {
-                return crud.list(EntityType.ARTIFACT, query);
+            protected Map<String, List<Option>> call() {
+                Map<String, List<Option>> options = new LinkedHashMap<>();
+                options.put("epoch_id", crud.options(EntityType.EPOCH));
+                options.put("collection_id", crud.options(EntityType.COLLECTION));
+                options.put("artifact_type", distinctOptions("artifact_type"));
+                options.put("material", distinctOptions("material"));
+                return options;
+            }
+
+            private List<Option> distinctOptions(String column) {
+                return crud.distinct(EntityType.ARTIFACT, column, 200).stream()
+                        .map(value -> new Option(value, value)).toList();
             }
         };
         task.setOnSucceeded(event -> {
-            PageResult<CrudRow> page = task.getValue();
-            cards.getChildren().clear();
+            task.getValue().forEach((column, options) -> {
+                ComboBox<Option> combo = new ComboBox<>();
+                combo.getItems().setAll(options);
+                combo.setPromptText(switch (column) {
+                    case "epoch_id" -> messages.get("cards.filter.epoch");
+                    case "collection_id" -> messages.get("artifacts.filter.collection");
+                    case "artifact_type" -> messages.get("artifacts.filter.type");
+                    default -> messages.get("artifacts.filter.material");
+                });
+                combo.getStyleClass().add("filter-chip");
+                combo.setPrefWidth(column.endsWith("_id") ? 190 : 170);
+                combo.setMinWidth(javafx.scene.layout.Region.USE_PREF_SIZE);
+                combo.valueProperty().addListener((observable, oldValue, newValue) -> {
+                    Map<String, String> next = new LinkedHashMap<>(query.filters());
+                    if (newValue == null) {
+                        next.remove(column);
+                    } else {
+                        next.put(column, String.valueOf(newValue.id()));
+                    }
+                    query = new CrudQuery(query.search(), next, false, 0,
+                            query.pageSize(), query.sortColumn(), query.ascending());
+                    reload();
+                });
+                filterControls.put(column, combo);
+                filters.getChildren().add(combo);
+            });
+        });
+        DB.submit(task);
+    }
+
+    private void reload() {
+        long request = requestCounter.incrementAndGet();
+        busy.setVisible(true);
+        CrudQuery current = query;
+        Task<CardPage> task = new Task<>() {
+            @Override
+            protected CardPage call() {
+                return new CardPage(crud.list(EntityType.ARTIFACT, current),
+                        context.photoService(session).coverThumbs("artifact"));
+            }
+        };
+        task.setOnSucceeded(event -> {
+            if (request != requestCounter.get()) {
+                return;
+            }
+            CardPage result = task.getValue();
+            PageResult<CrudRow> page = result.page();
+            covers = result.covers();
             if (page.items().isEmpty()) {
                 Label empty = new Label(messages.get("cards.empty"));
                 empty.getStyleClass().add("muted");
-                cards.getChildren().add(empty);
+                cards.getChildren().setAll(empty);
             } else {
-                page.items().forEach(row -> cards.getChildren().add(card(row)));
+                cards.getChildren().setAll(page.items().stream().map(this::card).toList());
             }
-            counter.setText(messages.format("cards.total", page.total()));
+            pageLabel.setText(messages.format("crud.page", page.page() + 1, page.pages(), page.total()));
+            totalLabel.setText(messages.format("cards.total", page.total()));
+            busy.setVisible(false);
         });
-        task.setOnFailed(event -> Ui.error(getScene() == null ? null : getScene().getWindow(),
-                messages.get("cards.error"), messages.get("cards.error.text"), task.getException()));
+        task.setOnFailed(event -> {
+            busy.setVisible(false);
+            Ui.error(window(), messages.get("cards.error"), messages.get("cards.error.text"),
+                    task.getException());
+        });
         DB.submit(task);
+    }
+
+    private HBox buildPager() {
+        HBox pager = new HBox(8);
+        pager.setAlignment(Pos.CENTER_RIGHT);
+        pager.getStyleClass().add("pager");
+        Button previous = Ui.button("‹", null, "icon-button");
+        previous.setOnAction(event -> {
+            if (query.page() > 0) {
+                query = query.withPage(query.page() - 1);
+                reload();
+            }
+        });
+        Button next = Ui.button("›", null, "icon-button");
+        next.setOnAction(event -> {
+            query = query.withPage(query.page() + 1);
+            reload();
+        });
+        pager.getChildren().addAll(totalLabel, Ui.spacer(), pageLabel, previous, next);
+        return pager;
     }
 
     private Node card(CrudRow row) {
@@ -149,10 +302,42 @@ public final class ArtifactCardsView extends BorderPane {
         card.setMinWidth(300);
         card.setPrefWidth(300);
         card.setMaxWidth(300);
+        long id = ((Number) row.get("artifact_id")).longValue();
+        card.setOnMousePressed(event -> {
+            if (event.isPrimaryButtonDown() && event.getClickCount() == 1) {
+                openDetail.accept(id);
+            }
+        });
+
         StackPane preview = new StackPane();
         preview.getStyleClass().add("monument-preview");
-        preview.setMinHeight(160);
-        preview.getChildren().add(placeholder(row));
+        preview.setMinSize(300, 185);
+        preview.setPrefSize(300, 185);
+        preview.setMaxSize(300, 185);
+        javafx.scene.shape.Rectangle clip = new javafx.scene.shape.Rectangle(300, 185);
+        clip.setArcWidth(12);
+        clip.setArcHeight(12);
+        preview.setClip(clip);
+
+        String localCover = covers.get(id);
+        String imageUrl = localCover != null && !localCover.isBlank()
+                ? Path.of(localCover).toUri().toString()
+                : row.get("image_url") == null ? "" : String.valueOf(row.get("image_url"));
+        Node fallback = placeholder(row.get("artifact_type") == null
+                ? "?" : String.valueOf(row.get("artifact_type")));
+        preview.getChildren().add(fallback);
+        if (!imageUrl.isBlank()) {
+            ImageLoader.load(imageUrl, image -> {
+                preview.getChildren().remove(fallback);
+                ImageView view = new ImageView(image);
+                view.setFitWidth(300);
+                view.setFitHeight(185);
+                view.setPreserveRatio(false);
+                view.setSmooth(true);
+                preview.getChildren().add(0, view);
+            }, error -> log.warn("Не удалось загрузить изображение {}: {}", imageUrl, error.getMessage()));
+        }
+
         VBox bottom = new VBox(3);
         bottom.getStyleClass().add("monument-card-bottom");
         Label name = new Label(Ui.text(row.get("name")));
@@ -160,43 +345,62 @@ public final class ArtifactCardsView extends BorderPane {
         name.setWrapText(true);
         Label inventory = new Label(Ui.text(row.get("inventory_no")));
         inventory.getStyleClass().add("monument-card-meta");
-        HBox meta = new HBox(6, new Label(Ui.text(row.get("material"))),
-                new Label("·"), new Label(Ui.text(row.get("artifact_type"))));
-        meta.getStyleClass().add("monument-card-meta");
-        bottom.getChildren().addAll(name, inventory, meta);
+        HBox meta = new HBox(6);
+        Label type = new Label(Ui.text(row.get("artifact_type")));
+        type.getStyleClass().add("monument-card-meta");
+        Label dot = new Label("·");
+        dot.getStyleClass().add("monument-card-meta");
+        Label material = new Label(Ui.text(row.get("material")));
+        material.getStyleClass().add("monument-card-meta");
+        meta.getChildren().addAll(type, dot, material);
+        HBox sourceRow = new HBox(6);
+        sourceRow.setAlignment(Pos.CENTER_LEFT);
+        sourceRow.getChildren().addAll(sourceBadge(row), new Label(Ui.text(row.get("storage_place"))));
+        sourceRow.getChildren().get(1).getStyleClass().add("monument-card-source");
+        bottom.getChildren().addAll(name, inventory, meta, sourceRow);
         card.getChildren().addAll(preview, bottom);
-        card.setOnMouseClicked(event -> {
-            if (event.getClickCount() == 1) {
-                showDetails(row);
-            }
-        });
         return card;
     }
 
-    private Node placeholder(CrudRow row) {
+    private Node placeholder(String type) {
         VBox box = new VBox(6);
         box.setAlignment(Pos.CENTER);
         box.getStyleClass().add("monument-placeholder");
-        box.getChildren().addAll(Ui.icon(FontAwesomeSolid.CUBES, 34),
-                new Label(Ui.text(row.get("artifact_type"))));
+        box.getChildren().addAll(Ui.icon(FontAwesomeSolid.CUBES, 34), new Label(type));
         return box;
     }
 
-    private void showDetails(CrudRow row) {
-        Dialog<Void> dialog = new Dialog<>();
-        dialog.initOwner(getScene() == null ? null : getScene().getWindow());
-        dialog.setTitle(messages.get("main.nav.artifacts"));
-        dialog.getDialogPane().getButtonTypes().add(javafx.scene.control.ButtonType.CLOSE);
-        VBox box = new VBox(8);
-        box.setPadding(new Insets(8));
-        for (Map.Entry<String, Object> entry : row.values().entrySet()) {
-            if (entry.getValue() != null && !String.valueOf(entry.getValue()).isBlank()) {
-                Label label = new Label(entry.getKey() + ": " + entry.getValue());
-                label.setWrapText(true);
-                box.getChildren().add(label);
-            }
+    private Label sourceBadge(CrudRow row) {
+        String source = row.get("source_api") != null ? "Wikidata"
+                : row.get("external_item_id") != null ? "External" : "Local";
+        Label label = new Label(source);
+        label.getStyleClass().addAll("source-badge", "source-" + source.toLowerCase());
+        return label;
+    }
+
+    private javafx.stage.Window window() {
+        return getScene() == null ? null : getScene().getWindow();
+    }
+
+    private record CardPage(PageResult<CrudRow> page, Map<Long, String> covers) {
+    }
+
+    /** TextField с задержкой, чтобы не отправлять запрос на каждый символ. */
+    private static final class TextFieldWithDelay extends javafx.scene.control.TextField {
+        private final javafx.beans.property.StringProperty delay =
+                new javafx.beans.property.SimpleStringProperty("");
+
+        TextFieldWithDelay() {
+            textProperty().addListener((observable, oldValue, newValue) -> {
+                javafx.animation.PauseTransition pause = new javafx.animation.PauseTransition(
+                        javafx.util.Duration.millis(250));
+                pause.setOnFinished(event -> delay.set(newValue == null ? "" : newValue));
+                pause.playFromStart();
+            });
         }
-        dialog.getDialogPane().setContent(box);
-        dialog.showAndWait();
+
+        javafx.beans.property.StringProperty delayProperty() {
+            return delay;
+        }
     }
 }

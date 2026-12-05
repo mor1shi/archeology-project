@@ -12,8 +12,6 @@ import de.archaeo.security.LoginOutcome;
 import de.archaeo.security.PasswordChangeResult;
 import de.archaeo.security.PasswordHasher;
 import de.archaeo.security.PasswordPolicy;
-import de.archaeo.security.SecretVault;
-import de.archaeo.security.TotpService;
 import de.archaeo.domain.entity.AppUser;
 import jakarta.persistence.EntityManager;
 import org.slf4j.Logger;
@@ -29,7 +27,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
 /**
- * Аутентификация, блокировка после неудачных попыток, 2FA, смена пароля и
+ * Аутентификация, блокировка после неудачных попыток, смена пароля и
  * журналирование входов. Пароли никогда не попадают в аудит или логи.
  */
 public final class AuthService {
@@ -45,27 +43,21 @@ public final class AuthService {
     private final SessionRepository sessions;
     private final AuditRepository audit;
     private final PasswordHasher passwordHasher;
-    private final TotpService totpService;
-    private final SecretVault secretVault;
     private final Clock clock;
     private final AtomicReference<AuthSession> currentSession = new AtomicReference<>();
 
     public AuthService(JpaFactory jpa, UserRepository users, SessionRepository sessions,
-                       AuditRepository audit, PasswordHasher passwordHasher,
-                       TotpService totpService, SecretVault secretVault) {
-        this(jpa, users, sessions, audit, passwordHasher, totpService, secretVault, Clock.systemUTC());
+                       AuditRepository audit, PasswordHasher passwordHasher) {
+        this(jpa, users, sessions, audit, passwordHasher, Clock.systemUTC());
     }
 
     public AuthService(JpaFactory jpa, UserRepository users, SessionRepository sessions,
-                       AuditRepository audit, PasswordHasher passwordHasher,
-                       TotpService totpService, SecretVault secretVault, Clock clock) {
+                       AuditRepository audit, PasswordHasher passwordHasher, Clock clock) {
         this.jpa = jpa;
         this.users = users;
         this.sessions = sessions;
         this.audit = audit;
         this.passwordHasher = passwordHasher;
-        this.totpService = totpService;
-        this.secretVault = secretVault;
         this.clock = clock;
     }
 
@@ -133,59 +125,7 @@ public final class AuthService {
             return LoginOutcome.Failure.invalid(MAX_FAILED_ATTEMPTS - attempts);
         }
 
-        if (user.isTotpEnabled()) {
-            audit.record(entityManager, user.getId(), "login.totp_required", "app_user",
-                    String.valueOf(user.getId()), null, jsonLogin(login, user.getFailedAttempts()),
-                    ClientInfo.ip(), ClientInfo.host());
-            return new LoginOutcome.TotpRequired(user.getId(), user.getLogin(), displayName(user));
-        }
-
         return completeLogin(entityManager, user, rememberMe, now);
-    }
-
-    public LoginOutcome completeTotp(int userId, String code, boolean rememberMe) {
-        try {
-            return jpa.write(entityManager -> {
-                AppUser user = users.findById(entityManager, userId).orElse(null);
-                if (user == null || !user.isActive() || user.isBlocked()) {
-                    return LoginOutcome.Failure.disabled();
-                }
-                Instant now = clock.instant();
-                if (user.getLockedUntil() != null && user.getLockedUntil().isAfter(now)) {
-                    return LoginOutcome.Failure.locked(
-                            Math.max(1, Duration.between(now, user.getLockedUntil()).toSeconds()));
-                }
-                String secret;
-                try {
-                    secret = secretVault.decrypt(user.getTotpSecretEnc());
-                } catch (RuntimeException e) {
-                    audit.record(entityManager, user.getId(), "login.totp_error", "app_user",
-                            String.valueOf(user.getId()), null, jsonLogin(user.getLogin(), 0),
-                            ClientInfo.ip(), ClientInfo.host());
-                    return LoginOutcome.Failure.totpInvalid(0);
-                }
-                if (!totpService.verify(secret, code)) {
-                    int attempts = user.getFailedAttempts() + 1;
-                    user.setFailedAttempts(attempts);
-                    boolean locked = attempts >= MAX_FAILED_ATTEMPTS;
-                    if (locked) {
-                        user.setLockedUntil(now.plus(LOCK_DURATION));
-                    }
-                    users.save(entityManager, user);
-                    audit.record(entityManager, user.getId(), "login.totp_failed", "app_user",
-                            String.valueOf(user.getId()), null, jsonLogin(user.getLogin(), attempts),
-                            ClientInfo.ip(), ClientInfo.host());
-                    if (locked) {
-                        return LoginOutcome.Failure.locked(LOCK_DURATION.toSeconds());
-                    }
-                    return LoginOutcome.Failure.totpInvalid(MAX_FAILED_ATTEMPTS - attempts);
-                }
-                return completeLogin(entityManager, user, rememberMe, now);
-            });
-        } catch (RuntimeException e) {
-            log.error("Ошибка проверки TOTP", e);
-            return LoginOutcome.Failure.internal();
-        }
     }
 
     private LoginOutcome completeLogin(EntityManager entityManager, AppUser user,
@@ -297,7 +237,7 @@ public final class AuthService {
 
     /**
      * Перечитывает профиль текущего пользователя после изменения имени,
-     * аватара или 2FA. Пароль и список прав при этом не кешируются надолго.
+     * аватара. Пароль и список прав при этом не кешируются надолго.
      */
     public AuthSession refreshCurrentSession() {
         AuthSession existing = currentSession.get();

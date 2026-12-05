@@ -22,7 +22,9 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.LinkedHashMap;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 
 /** Локальные фотографии сущностей: проверка, копирование, обложка, превью. */
@@ -134,8 +136,12 @@ public final class PhotoService {
                 List<Photo> result = new ArrayList<>();
                 while (rs.next()) {
                     Path file = Path.of(rs.getString(4));
+                    Path thumb = thumbnailPath(entity, file);
+                    if (!Files.isRegularFile(thumb)) {
+                        thumb = file;
+                    }
                     result.add(new Photo(rs.getLong(1), rs.getString(2), rs.getLong(3),
-                            file.toString(), thumbnailPath(entity, file).toString(), rs.getString(5),
+                            file.toString(), thumb.toString(), rs.getString(5),
                             rs.getLong(6), rs.getInt(7), rs.getInt(8), rs.getString(9),
                             rs.getBoolean(10), rs.getInt(11)));
                 }
@@ -143,6 +149,28 @@ public final class PhotoService {
             }
         } catch (SQLException e) {
             throw new IllegalStateException("Не удалось прочитать фотографии", e);
+        }
+    }
+
+    /** Обложки всех сущностей одного типа: entity_id -> путь к превью. */
+    public Map<Long, String> coverThumbs(String entity) {
+        String sql = "SELECT entity_id, file_path FROM entity_photo "
+                + "WHERE entity = ? AND is_cover = 1";
+        Map<Long, String> result = new LinkedHashMap<>();
+        try (Connection connection = dataSource.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, entity);
+            try (ResultSet rs = statement.executeQuery()) {
+                while (rs.next()) {
+                    Path file = Path.of(rs.getString(2));
+                    Path thumb = thumbnailPath(entity, file);
+                    result.put(rs.getLong(1),
+                            (Files.isRegularFile(thumb) ? thumb : file).toString());
+                }
+            }
+            return result;
+        } catch (SQLException e) {
+            throw new IllegalStateException("Не удалось прочитать обложки", e);
         }
     }
 

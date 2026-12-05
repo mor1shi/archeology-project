@@ -16,7 +16,7 @@ import java.util.Arrays;
 import java.util.Base64;
 
 /**
- * AES-256-GCM для секретов (TOTP, API-ключи).
+ * AES-256-GCM для секретов (API-ключи и пароль сервера синхронизации).
  *
  * <p>Ключ берётся из ARCHAEO_SECRET_KEY (Base64, 32 байта) или создаётся
  * в {@code dataDir/secrets.key} с правами 600. В Windows-сборке ключ будет

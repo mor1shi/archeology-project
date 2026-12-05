@@ -3,7 +3,7 @@ package de.archaeo.ui.map;
 /** Масштаб, центр и преобразование координат Canvas. */
 public final class MapViewport {
     private static final double MIN_SCALE = 1;
-    private static final double MAX_SCALE = 16;
+    private static final double MAX_SCALE = 32;
 
     private double centerLat = 51.1;
     private double centerLon = 10.3;

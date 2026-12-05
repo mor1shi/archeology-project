@@ -1,20 +1,11 @@
 package de.archaeo.service;
 
-import com.google.zxing.BarcodeFormat;
-import com.google.zxing.EncodeHintType;
-import com.google.zxing.client.j2se.MatrixToImageWriter;
-import com.google.zxing.common.BitMatrix;
-import com.google.zxing.qrcode.QRCodeWriter;
 import de.archaeo.db.JpaFactory;
 import de.archaeo.domain.entity.AppUser;
 import de.archaeo.repository.UserRepository;
 import de.archaeo.security.SecretVault;
-import de.archaeo.security.TotpService;
 
-import javax.imageio.ImageIO;
 import javax.sql.DataSource;
-import java.awt.image.BufferedImage;
-import java.io.ByteArrayOutputStream;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -26,20 +17,18 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
-/** Профиль, 2FA и сессии текущего пользователя. */
+/** Профиль и сессии текущего пользователя. */
 public final class UserProfileService {
     private final JpaFactory jpa;
     private final UserRepository users;
     private final SecretVault vault;
-    private final TotpService totp;
     private final DataSource dataSource;
 
     public UserProfileService(JpaFactory jpa, UserRepository users, SecretVault vault,
-                              TotpService totp, DataSource dataSource) {
+                              DataSource dataSource) {
         this.jpa = jpa;
         this.users = users;
         this.vault = vault;
-        this.totp = totp;
         this.dataSource = dataSource;
     }
 
@@ -49,7 +38,7 @@ public final class UserProfileService {
                         user.getId(), user.getLogin(), display(user), user.getEmail(), user.getAbout(),
                         user.getAvatarPath(), user.getRole().getCode(), user.getRole().getNameRu(),
                         user.getRole().getNameEn(), user.getCreatedAt(), user.getLastLoginAt(),
-                        user.getResearcherId(), user.isTotpEnabled()))
+                        user.getResearcherId()))
                 .orElseThrow(() -> new IllegalStateException("Пользователь не найден")));
     }
 
@@ -78,76 +67,6 @@ public final class UserProfileService {
             users.save(entityManager, user);
             return null;
         });
-    }
-
-    public TotpSetup beginTotpSetup(int userId) {
-        return jpa.write(entityManager -> {
-            AppUser user = users.findById(entityManager, userId)
-                    .orElseThrow(() -> new IllegalArgumentException("Пользователь не найден"));
-            if (user.isTotpEnabled()) {
-                throw new IllegalStateException("2FA уже включена");
-            }
-            String secret = totp.generateSecret();
-            user.setTotpSecretEnc(vault.encrypt(secret));
-            user.setTotpEnabled(false);
-            users.save(entityManager, user);
-            String uri = "otpauth://totp/Archaeo:" + user.getLogin()
-                    + "?secret=" + secret + "&issuer=Archaeo&algorithm=SHA1&digits=6&period=30";
-            return new TotpSetup(secret, uri, qrPng(uri));
-        });
-    }
-
-    public void finishTotpSetup(int userId, String code) {
-        jpa.write(entityManager -> {
-            AppUser user = users.findById(entityManager, userId)
-                    .orElseThrow(() -> new IllegalArgumentException("Пользователь не найден"));
-            String secret = vault.decrypt(user.getTotpSecretEnc());
-            if (secret == null || !totp.verify(secret, code)) {
-                throw new IllegalArgumentException("Неверный код. Проверьте время на устройстве.");
-            }
-            user.setTotpEnabled(true);
-            users.save(entityManager, user);
-            return null;
-        });
-    }
-
-    public void disableTotp(int userId, String code) {
-        jpa.write(entityManager -> {
-            AppUser user = users.findById(entityManager, userId)
-                    .orElseThrow(() -> new IllegalArgumentException("Пользователь не найден"));
-            if (!user.isTotpEnabled()) {
-                return null;
-            }
-            String secret = vault.decrypt(user.getTotpSecretEnc());
-            if (!totp.verify(secret, code)) {
-                throw new IllegalArgumentException("Неверный код подтверждения");
-            }
-            user.setTotpEnabled(false);
-            user.setTotpSecretEnc(null);
-            users.save(entityManager, user);
-            return null;
-        });
-    }
-
-    /** Дополнительная проверка TOTP для входа в админ-панель. */
-    public void verifyTotp(int userId, String code) {
-        jpa.read(entityManager -> {
-            AppUser user = users.findById(entityManager, userId)
-                    .orElseThrow(() -> new IllegalArgumentException("Пользователь не найден"));
-            if (!user.isTotpEnabled()) {
-                return null;
-            }
-            String secret = vault.decrypt(user.getTotpSecretEnc());
-            if (!totp.verify(secret, code)) {
-                throw new IllegalArgumentException("Неверный код администратора");
-            }
-            return null;
-        });
-    }
-
-    public boolean totpEnabled(int userId) {
-        return jpa.read(entityManager -> users.findById(entityManager, userId)
-                .map(AppUser::isTotpEnabled).orElse(false));
     }
 
     public List<SessionInfo> sessions(int userId, String currentSessionId) {
@@ -215,20 +134,6 @@ public final class UserProfileService {
         return result;
     }
 
-    private static byte[] qrPng(String text) {
-        try {
-            QRCodeWriter writer = new QRCodeWriter();
-            BitMatrix matrix = writer.encode(text, BarcodeFormat.QR_CODE, 260, 260,
-                    Map.of(EncodeHintType.MARGIN, 1));
-            BufferedImage image = MatrixToImageWriter.toBufferedImage(matrix);
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            ImageIO.write(image, "PNG", out);
-            return out.toByteArray();
-        } catch (Exception e) {
-            throw new IllegalStateException("Не удалось создать QR-код", e);
-        }
-    }
-
     private static String display(AppUser user) {
         return user.getFullName() == null || user.getFullName().isBlank()
                 ? user.getLogin() : user.getFullName();
@@ -258,11 +163,7 @@ public final class UserProfileService {
 
     public record UserProfile(int id, String login, String fullName, String email, String about,
                               String avatarPath, String roleCode, String roleNameRu, String roleNameEn,
-                              Instant createdAt, Instant lastLoginAt, Integer researcherId,
-                              boolean totpEnabled) {
-    }
-
-    public record TotpSetup(String secret, String otpauthUri, byte[] qrPng) {
+                              Instant createdAt, Instant lastLoginAt, Integer researcherId) {
     }
 
     public record SessionInfo(String sessionId, Instant createdAt, Instant lastSeenAt, Instant expiresAt,

@@ -186,7 +186,6 @@ public final class AdminView extends BorderPane {
                 userColumn(messages.get("admin.user.role"), UserAdminService.UserRow::roleCode),
                 userColumn(messages.get("admin.user.active"), row -> row.active() ? "✓" : "—"),
                 userColumn(messages.get("admin.user.blocked"), row -> row.blocked() ? "✓" : "—"),
-                userColumn(messages.get("admin.user.totp"), row -> row.totpEnabled() ? "✓" : "—"),
                 userColumn(messages.get("admin.user.lastLogin"), row -> format(row.lastLoginAt()))
         );
         table.setPrefHeight(350);

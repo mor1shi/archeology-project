@@ -38,6 +38,7 @@ import javafx.scene.layout.VBox;
 import org.kordamp.ikonli.fontawesome5.FontAwesomeSolid;
 
 import java.math.BigDecimal;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -74,6 +75,7 @@ public final class MonumentsView extends BorderPane {
     private CrudView tableMode;
     private boolean cardsVisible = true;
     private StackPane centerHost;
+    private Map<Long, String> covers = Map.of();
 
     public MonumentsView(AppContext context, AuthSession session, Messages messages,
                          Consumer<Long> openDetail) {
@@ -201,8 +203,7 @@ public final class MonumentsView extends BorderPane {
                 tableMode = new CrudView(context, session, EntityType.MONUMENT);
             }
             showTable();
-            tableMode.refresh();
-            button.setText(messages.get("cards.cards"));
+            tableMode.newRecord();
         });
         return button;
     }
@@ -270,17 +271,20 @@ public final class MonumentsView extends BorderPane {
         long request = requestCounter.incrementAndGet();
         busy.setVisible(true);
         CrudQuery current = query;
-        Task<PageResult<CrudRow>> task = new Task<>() {
+        Task<CardPage> task = new Task<>() {
             @Override
-            protected PageResult<CrudRow> call() {
-                return crud.list(EntityType.MONUMENT, current);
+            protected CardPage call() {
+                return new CardPage(crud.list(EntityType.MONUMENT, current),
+                        context.photoService(session).coverThumbs("monument"));
             }
         };
         task.setOnSucceeded(event -> {
             if (request != requestCounter.get()) {
                 return;
             }
-            PageResult<CrudRow> page = task.getValue();
+            CardPage result = task.getValue();
+            PageResult<CrudRow> page = result.page();
+            covers = result.covers();
             if (page.items().isEmpty()) {
                 Label empty = new Label(messages.get("cards.empty"));
                 empty.getStyleClass().add("muted");
@@ -334,18 +338,28 @@ public final class MonumentsView extends BorderPane {
 
         StackPane preview = new StackPane();
         preview.getStyleClass().add("monument-preview");
-        preview.setMinHeight(185);
-        String imageUrl = row.get("image_url") == null ? "" : String.valueOf(row.get("image_url"));
+        preview.setMinSize(300, 185);
+        preview.setPrefSize(300, 185);
+        preview.setMaxSize(300, 185);
+        javafx.scene.shape.Rectangle clip = new javafx.scene.shape.Rectangle(300, 185);
+        clip.setArcWidth(12);
+        clip.setArcHeight(12);
+        preview.setClip(clip);
+        long id = ((Number) row.get("monument_id")).longValue();
+        String localCover = covers.get(id);
+        String imageUrl = localCover != null && !localCover.isBlank()
+                ? Path.of(localCover).toUri().toString()
+                : row.get("image_url") == null ? "" : String.valueOf(row.get("image_url"));
         if (!imageUrl.isBlank()) {
             Node fallback = placeholder(row.get("site_type") == null ? "?" : String.valueOf(row.get("site_type")));
             preview.getChildren().add(fallback);
             ImageLoader.load(imageUrl, image -> {
                 preview.getChildren().remove(fallback);
                 ImageView view = new ImageView(image);
+                view.setFitWidth(300);
+                view.setFitHeight(185);
                 view.setPreserveRatio(false);
                 view.setSmooth(true);
-                view.fitWidthProperty().bind(preview.widthProperty());
-                view.fitHeightProperty().bind(preview.heightProperty());
                 preview.getChildren().add(0, view);
             }, error -> log.warn("Не удалось загрузить изображение {}: {}", imageUrl, error.getMessage()));
         } else {
@@ -397,6 +411,9 @@ public final class MonumentsView extends BorderPane {
 
     private javafx.stage.Window window() {
         return getScene() == null ? null : getScene().getWindow();
+    }
+
+    private record CardPage(PageResult<CrudRow> page, Map<Long, String> covers) {
     }
 
     private static final class RegionLine extends javafx.scene.layout.Region {

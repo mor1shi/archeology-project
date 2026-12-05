@@ -2,6 +2,7 @@ package de.archaeo.ui.map;
 
 import javafx.application.Platform;
 import javafx.scene.canvas.Canvas;
+import javafx.geometry.Point2D;
 import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.control.Tooltip;
 import javafx.scene.input.MouseButton;
@@ -32,8 +33,7 @@ public final class StaticMapCanvas extends Canvas {
 
     public StaticMapCanvas() {
         setFocusTraversable(true);
-        tooltip.setShowDelay(Duration.millis(150));
-        Tooltip.install(this, tooltip);
+        tooltip.setShowDelay(Duration.millis(120));
         widthProperty().addListener((observable, oldValue, newValue) -> draw());
         heightProperty().addListener((observable, oldValue, newValue) -> draw());
         setOnMouseMoved(event -> hover(event.getX(), event.getY()));
@@ -54,6 +54,7 @@ public final class StaticMapCanvas extends Canvas {
                 if (Math.abs(event.getX() - pressX) + Math.abs(event.getY() - pressY) > 3) {
                     dragged = true;
                 }
+                tooltip.hide();
                 viewport.pan(dx, dy, getWidth(), getHeight());
                 dragX = event.getX();
                 dragY = event.getY();
@@ -83,9 +84,20 @@ public final class StaticMapCanvas extends Canvas {
             }
         });
         setOnScroll(event -> {
-            viewport.zoomAt(event.getDeltaY() > 0 ? 1.18 : 1 / 1.18,
-                    event.getX(), event.getY(), getWidth(), getHeight());
+            tooltip.hide();
+            double delta = event.getDeltaY();
+            if (delta == 0) {
+                delta = event.getDeltaX();
+            }
+            if (delta == 0) {
+                return;
+            }
+            // Один щелчок колеса увеличивает масштаб так же заметно, как кнопка
+            // «+», но в отличие от неё сохраняет точку под курсором.
+            double factor = delta > 0 ? 1.5 : 1 / 1.5;
+            viewport.zoomAt(factor, event.getX(), event.getY(), getWidth(), getHeight());
             draw();
+            event.consume();
         });
     }
 
@@ -284,11 +296,17 @@ public final class StaticMapCanvas extends Canvas {
         } else {
             tooltip.setText(hit.size() + " памятников");
         }
+        Point2D screen = localToScreen(x, y);
+        if (screen == null) {
+            return;
+        }
+        double screenX = screen.getX() + 12;
+        double screenY = screen.getY() + 12;
         if (!tooltip.isShowing()) {
-            tooltip.show(this, x + 8, y + 8);
+            tooltip.show(this, screenX, screenY);
         } else {
-            tooltip.setAnchorX(x + 8);
-            tooltip.setAnchorY(y + 8);
+            tooltip.setAnchorX(screenX);
+            tooltip.setAnchorY(screenY);
         }
     }
 

@@ -100,6 +100,7 @@ public enum EntityType {
                     FieldDef.text("storage_place", "Хранилище", "Storage", false, true),
                     FieldDef.text("source_api", "Источник API", "API source", false, false),
                     FieldDef.text("external_item_id", "Внешний ID", "External ID", false, false),
+                    FieldDef.text("image_url", "Изображение (URL)", "Image (URL)", false, false),
                     FieldDef.date("found_date", "Дата находки", "Found date", false),
                     FieldDef.longText("description", "Описание", "Description", false),
                     FieldDef.timestamp("updated_at", "Изменён", "Updated", false)

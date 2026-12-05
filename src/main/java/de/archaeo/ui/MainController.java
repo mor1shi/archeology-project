@@ -52,6 +52,7 @@ public final class MainController {
     private boolean collapsed;
     private Node currentView;
     private MonumentsView monumentsView;
+    private ArtifactCardsView artifactView;
     private CrudView crudView;
 
     @javafx.fxml.FXML private BorderPane root;
@@ -209,7 +210,10 @@ public final class MainController {
             }
             case EXCAVATIONS -> crudView = new CrudView(context, session, EntityType.EXCAVATION);
             case ARTIFACTS -> {
-                yield new ArtifactCardsView(context, session, messages);
+                ArtifactCardsView cards = new ArtifactCardsView(context, session, messages,
+                        this::openArtifact);
+                artifactView = cards;
+                yield cards;
             }
             case RESEARCHERS -> crudView = new CrudView(context, session, EntityType.RESEARCHER);
             case EPOCHS -> crudView = new CrudView(context, session, EntityType.EPOCH);
@@ -236,6 +240,15 @@ public final class MainController {
         contentHost.getChildren().setAll(currentView);
     }
 
+    private void openArtifact(long artifactId) {
+        pageTitle.setText(messages.get("artifacts.detail.title"));
+        pageSubtitle.setText(messages.get("artifacts.detail.subtitle"));
+        currentView = new ArtifactDetailView(context, session, messages, artifactId,
+                () -> select(Section.ARTIFACTS),
+                row -> selectCrud(EntityType.ARTIFACT));
+        contentHost.getChildren().setAll(currentView);
+    }
+
     private void selectCrud(EntityType type) {
         Section section = switch (type) {
             case MONUMENT -> Section.MONUMENTS;
@@ -251,29 +264,17 @@ public final class MainController {
             if (monumentsView != null) {
                 monumentsView.newRecord();
             }
+        } else if (type == EntityType.ARTIFACT) {
+            select(section);
+            if (artifactView != null) {
+                artifactView.newRecord();
+            }
         } else {
             select(section);
         }
     }
 
     private Node openAdmin() {
-        try {
-            if (context.userProfileService().totpEnabled(session.userId())) {
-                javafx.scene.control.TextInputDialog dialog = new javafx.scene.control.TextInputDialog();
-                dialog.setTitle(messages.get("admin.totp.title"));
-                dialog.setHeaderText(messages.get("admin.totp.hint"));
-                dialog.setContentText(messages.get("admin.totp.code"));
-                var code = dialog.showAndWait();
-                if (code.isEmpty()) {
-                    return new Label(messages.get("admin.totp.cancelled"));
-                }
-                context.userProfileService().verifyTotp(session.userId(), code.get().trim());
-            }
-        } catch (RuntimeException e) {
-            Ui.error(primaryWindow(), messages.get("admin.totp.title"),
-                    messages.get("admin.totp.error"), e);
-            return new Label(messages.get("admin.totp.denied"));
-        }
         return new AdminView(context, session, messages, this::openMonument);
     }
 
@@ -301,6 +302,8 @@ public final class MainController {
                 crud.newRecord();
             } else if (currentView instanceof MonumentsView cards) {
                 cards.newRecord();
+            } else if (currentView instanceof ArtifactCardsView cards) {
+                cards.newRecord();
             }
         });
         actions.put(HotkeyManager.SAVE, () -> {
@@ -321,6 +324,8 @@ public final class MainController {
             crud.focusSearch();
         } else if (currentView instanceof MonumentsView cards) {
             cards.focusSearch();
+        } else if (currentView instanceof ArtifactCardsView cards) {
+            cards.focusSearch();
         } else {
             searchField.requestFocus();
         }
@@ -330,6 +335,8 @@ public final class MainController {
         if (currentView instanceof CrudView crud) {
             crud.refresh();
         } else if (currentView instanceof MonumentsView cards) {
+            cards.refresh();
+        } else if (currentView instanceof ArtifactCardsView cards) {
             cards.refresh();
         } else if (currentSection != null) {
             select(currentSection);

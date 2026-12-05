@@ -28,7 +28,7 @@ public final class UserAdminService {
 
     public List<UserRow> list() {
         String sql = "SELECT u.user_id, u.login, u.full_name, u.email, r.code, r.name_ru, "
-                + "u.is_active, u.is_blocked, u.totp_enabled, "
+                + "u.is_active, u.is_blocked, "
                 + "u.created_at, u.last_login_at FROM app_user u JOIN role r ON r.role_id = u.role_id "
                 + "ORDER BY u.login";
         try (Connection connection = dataSource.getConnection();
@@ -38,8 +38,8 @@ public final class UserAdminService {
             while (rs.next()) {
                 result.add(new UserRow(rs.getInt(1), rs.getString(2), rs.getString(3),
                         rs.getString(4), rs.getString(5), rs.getString(6), rs.getInt(7) == 1,
-                        rs.getInt(8) == 1, rs.getInt(9) == 1,
-                        instant(rs.getObject(10)), instant(rs.getObject(11))));
+                        rs.getInt(8) == 1,
+                        instant(rs.getObject(9)), instant(rs.getObject(10))));
             }
             return result;
         } catch (SQLException e) {
@@ -155,6 +155,6 @@ public final class UserAdminService {
 
     public record UserRow(int id, String login, String fullName, String email, String roleCode,
                           String roleNameRu, boolean active, boolean blocked,
-                          boolean totpEnabled, Instant createdAt, Instant lastLoginAt) {
+                          Instant createdAt, Instant lastLoginAt) {
     }
 }

@@ -69,21 +69,6 @@
 
                 <Label fx:id="forgotHint" styleClass="muted" wrapText="true"/>
             </VBox>
-
-            <VBox fx:id="totpStep" managed="false" spacing="16.0" styleClass="totp-step" visible="false">
-                <VBox spacing="4.0">
-                    <Label fx:id="totpTitle" styleClass="login-title"/>
-                    <Label fx:id="totpHint" styleClass="muted login-subtitle" wrapText="true"/>
-                </VBox>
-                <VBox spacing="6.0">
-                    <Label fx:id="totpCodeLabel" styleClass="field-label"/>
-                    <TextField fx:id="totpField" prefHeight="40.0"/>
-                </VBox>
-                <Label fx:id="totpErrorLabel" managed="false" styleClass="error-label" visible="false" wrapText="true"/>
-                <Button fx:id="totpSubmitButton" maxWidth="1.7976931348623157E308" prefHeight="42.0"
-                        styleClass="primary-button"/>
-                <Button fx:id="totpBackButton" styleClass="link-button"/>
-            </VBox>
         </VBox>
 
         <Region VBox.vgrow="ALWAYS" minHeight="8.0"/>

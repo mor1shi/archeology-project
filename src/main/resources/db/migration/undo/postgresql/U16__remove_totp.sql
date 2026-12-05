@@ -1,0 +1,2 @@
+ALTER TABLE app_user ADD COLUMN totp_secret_enc TEXT;
+ALTER TABLE app_user ADD COLUMN totp_enabled INTEGER NOT NULL DEFAULT 0;

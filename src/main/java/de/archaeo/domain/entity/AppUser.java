@@ -45,12 +45,6 @@ public class AppUser {
     @Column(name = "locked_until")
     private Instant lockedUntil;
 
-    @Column(name = "totp_secret_enc")
-    private String totpSecretEnc;
-
-    @Column(name = "totp_enabled", nullable = false)
-    private boolean totpEnabled;
-
     @Column(name = "must_change_password", nullable = false)
     private boolean mustChangePassword;
 
@@ -144,22 +138,6 @@ public class AppUser {
 
     public void setLockedUntil(Instant lockedUntil) {
         this.lockedUntil = lockedUntil;
-    }
-
-    public String getTotpSecretEnc() {
-        return totpSecretEnc;
-    }
-
-    public void setTotpSecretEnc(String totpSecretEnc) {
-        this.totpSecretEnc = totpSecretEnc;
-    }
-
-    public boolean isTotpEnabled() {
-        return totpEnabled;
-    }
-
-    public void setTotpEnabled(boolean totpEnabled) {
-        this.totpEnabled = totpEnabled;
     }
 
     public boolean isMustChangePassword() {
