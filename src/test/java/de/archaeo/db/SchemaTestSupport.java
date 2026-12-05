@@ -279,10 +279,10 @@ public final class SchemaTestSupport {
 
     public static void assertRollbackAndReapply(MigrationService migrations, Connection connection,
                                                 DatabaseKind kind) throws SQLException {
-        assertThat(migrations.appliedVersions()).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16");
+        assertThat(migrations.appliedVersions()).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17");
 
         List<String> newest = migrations.rollbackTo("9");
-        assertThat(newest).containsExactly("16", "15", "14", "13", "12", "11", "10");
+        assertThat(newest).containsExactly("17", "16", "15", "14", "13", "12", "11", "10");
         assertThat(migrations.appliedVersions()).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9");
         assertThat(SchemaTestSupport.count(connection, "monument")).isZero();
         assertThat(columnExists(connection, kind, "app_user", "sync_uuid")).isFalse();
@@ -306,8 +306,8 @@ public final class SchemaTestSupport {
         assertThat(migrations.appliedVersions()).isEmpty();
         assertThat(tables(connection, kind)).isEmpty();
 
-        assertThat(migrations.migrate()).isEqualTo(16);
-        assertThat(migrations.appliedVersions()).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16");
+        assertThat(migrations.migrate()).isEqualTo(17);
+        assertThat(migrations.appliedVersions()).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17");
         assertThat(count(connection, "monument")).isEqualTo(5);
     }
 

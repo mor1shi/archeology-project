@@ -269,7 +269,9 @@ public final class AppContext implements AutoCloseable {
     }
 
     public SyncService syncService(AuthSession session) {
-        return new SyncService(config, dataSources, activeKind, session, settingsService, secretVault);
+        SyncService sync = requireInitialized(backgroundSyncService, "синхронизация");
+        sync.setSession(session);
+        return sync;
     }
 
     public ConnectivityMonitor connectivityMonitor() {

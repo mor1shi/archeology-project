@@ -1,0 +1,26 @@
+-- U17: снять синхронизационные UUID реальных данных.
+UPDATE monument SET sync_uuid = NULL WHERE wikidata_id = 'Q240198';
+UPDATE monument SET sync_uuid = NULL WHERE wikidata_id = 'Q317680';
+UPDATE monument SET sync_uuid = NULL WHERE wikidata_id = 'Q400525';
+UPDATE monument SET sync_uuid = NULL WHERE wikidata_id = 'Q448829';
+UPDATE monument SET sync_uuid = NULL WHERE wikidata_id = 'Q98260020';
+UPDATE artifact SET sync_uuid = NULL WHERE external_item_id = 'Q1418199';
+UPDATE artifact SET sync_uuid = NULL WHERE external_item_id = 'Q5401660';
+UPDATE artifact SET sync_uuid = NULL WHERE external_item_id = 'Q27183789';
+UPDATE artifact SET sync_uuid = NULL WHERE external_item_id = 'Q131132285';
+UPDATE artifact SET sync_uuid = NULL WHERE external_item_id = 'Q131132577';
+UPDATE collection SET sync_uuid = NULL WHERE source_api = 'wikidata' AND external_collection_id = 'Q156722';
+UPDATE collection SET sync_uuid = NULL WHERE source_api = 'wikidata' AND external_collection_id = 'Q162111';
+UPDATE collection SET sync_uuid = NULL WHERE source_api = 'wikidata' AND external_collection_id = 'Q573138';
+UPDATE collection SET sync_uuid = NULL WHERE source_api = 'wikidata' AND external_collection_id = 'Q685546';
+UPDATE collection SET sync_uuid = NULL WHERE source_api = 'wikidata' AND external_collection_id = 'Q320436';
+UPDATE researcher SET sync_uuid = NULL WHERE full_name = 'Johanna Mestorf';
+UPDATE researcher SET sync_uuid = NULL WHERE full_name = 'Rudolf Virchow';
+UPDATE researcher SET sync_uuid = NULL WHERE full_name = 'Carl Schuchhardt';
+UPDATE researcher SET sync_uuid = NULL WHERE full_name = 'Gerhard Bersu';
+UPDATE researcher SET sync_uuid = NULL WHERE full_name = 'Oscar Montelius';
+UPDATE excavation SET sync_uuid = NULL WHERE register_no = 'WIKIDATA-EX-001';
+UPDATE excavation SET sync_uuid = NULL WHERE register_no = 'WIKIDATA-EX-002';
+UPDATE excavation SET sync_uuid = NULL WHERE register_no = 'WIKIDATA-EX-003';
+UPDATE excavation SET sync_uuid = NULL WHERE register_no = 'WIKIDATA-EX-004';
+UPDATE excavation SET sync_uuid = NULL WHERE register_no = 'WIKIDATA-EX-005';

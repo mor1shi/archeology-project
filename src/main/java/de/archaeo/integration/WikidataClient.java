@@ -117,10 +117,7 @@ public final class WikidataClient {
                         lat = Double.parseDouble(parts[1]);
                     }
                 }
-                String image = binding.has("image")
-                        ? "https://commons.wikimedia.org/wiki/Special:FilePath/"
-                        + URLEncoder.encode(binding.path("image").path("value").asText(), StandardCharsets.UTF_8)
-                        : null;
+                String image = imageUrl(binding.path("image").path("value").asText(null));
                 result.add(new ExternalEntity(qid, binding.path("itemLabel").path("value").asText(qid),
                         "Wikidata archaeological heritage", lat, lon, image,
                         response.fromCache(), response.fetchedAt()));
@@ -204,11 +201,7 @@ public final class WikidataClient {
                         lat = Double.parseDouble(parts[1]);
                     }
                 }
-                String image = binding.has("image")
-                        ? "https://commons.wikimedia.org/wiki/Special:FilePath/"
-                        + URLEncoder.encode(binding.path("image").path("value").asText(),
-                        StandardCharsets.UTF_8)
-                        : null;
+                String image = imageUrl(binding.path("image").path("value").asText(null));
                 result.add(new ExternalEntity(qid,
                         binding.path("itemLabel").path("value").asText(qid),
                         binding.path("desc").path("value").asText(""),
@@ -218,6 +211,17 @@ public final class WikidataClient {
         } catch (Exception e) {
             throw new HttpApiClient.ApiException("Некорректный SPARQL-ответ Wikidata", e);
         }
+    }
+
+    private static String imageUrl(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        if (value.startsWith("http://") || value.startsWith("https://")) {
+            return value.replaceFirst("^http://", "https://");
+        }
+        return "https://commons.wikimedia.org/wiki/Special:FilePath/"
+                + URLEncoder.encode(value, StandardCharsets.UTF_8);
     }
 
     private static String textFilter(String text) {

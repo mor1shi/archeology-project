@@ -168,6 +168,8 @@ public final class SettingsView extends BorderPane {
         TextField host = new TextField(context.settingsService().get("sync.pg.host", "localhost"));
         TextField port = new TextField(context.settingsService().get("sync.pg.port", "5432"));
         TextField database = new TextField(context.settingsService().get("sync.pg.database", "archaeo"));
+        TextField schema = new TextField(context.settingsService().get("sync.pg.schema", ""));
+        schema.setPromptText("public");
         TextField user = new TextField(context.settingsService().get("sync.pg.user", "archaeo"));
         PasswordField password = new PasswordField();
         password.setPromptText(messages.get("sync.settings.passwordHint"));
@@ -190,6 +192,7 @@ public final class SettingsView extends BorderPane {
         grid.add(new Label(messages.get("sync.settings.host")), 0, row); grid.add(host, 1, row++);
         grid.add(new Label(messages.get("sync.settings.port")), 0, row); grid.add(port, 1, row++);
         grid.add(new Label(messages.get("sync.settings.database")), 0, row); grid.add(database, 1, row++);
+        grid.add(new Label(messages.get("sync.settings.schema")), 0, row); grid.add(schema, 1, row++);
         grid.add(new Label(messages.get("sync.settings.user")), 0, row); grid.add(user, 1, row++);
         grid.add(new Label(messages.get("sync.settings.password")), 0, row); grid.add(password, 1, row++);
         grid.add(new Label(messages.get("sync.settings.ssl")), 0, row); grid.add(ssl, 1, row++);
@@ -200,6 +203,7 @@ public final class SettingsView extends BorderPane {
             context.settingsService().set("sync.pg.host", host.getText());
             context.settingsService().set("sync.pg.port", port.getText());
             context.settingsService().set("sync.pg.database", database.getText());
+            context.settingsService().set("sync.pg.schema", schema.getText());
             context.settingsService().set("sync.pg.user", user.getText());
             context.settingsService().set("sync.pg.sslmode", ssl.getValue());
             context.settingsService().set("sync.interval_minutes", interval.getValue());
@@ -212,6 +216,7 @@ public final class SettingsView extends BorderPane {
                         context.secretVault().encrypt(password.getText()));
                 password.clear();
             }
+            context.syncService().resetServerSchema();
             Ui.success(window(), messages.get("settings.saved"), messages.get("sync.settings.saved"));
         });
         Button check = Ui.button(messages.get("sync.check"), FontAwesomeSolid.PLUG, "secondary-button");

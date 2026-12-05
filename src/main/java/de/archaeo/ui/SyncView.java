@@ -70,6 +70,8 @@ public final class SyncView extends BorderPane {
         ScrollPaneBox.wrap(this, content);
         buildTables();
         refresh();
+        sync.statusProperty().addListener((observable, oldValue, newValue) ->
+                Platform.runLater(this::refresh));
         javafx.animation.Timeline countdown = new javafx.animation.Timeline(
                 new javafx.animation.KeyFrame(javafx.util.Duration.seconds(1), event -> updateCountdown()));
         countdown.setCycleCount(javafx.animation.Animation.INDEFINITE);

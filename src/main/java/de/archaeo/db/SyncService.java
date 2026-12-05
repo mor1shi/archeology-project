@@ -48,7 +48,7 @@ public final class SyncService {
     private final AppConfig config;
     private final DataSourceFactory dataSources;
     private final DatabaseKind activeKind;
-    private final AuthSession session;
+    private volatile AuthSession session;
     private final SettingsService settings;
     private final SecretVault vault;
     private final ReadOnlyObjectWrapper<SyncStatus> status =
@@ -57,6 +57,7 @@ public final class SyncService {
     private volatile Instant lastSuccess;
     private volatile Instant nextCheck;
     private volatile String lastError;
+    private volatile boolean serverSchemaReady;
 
     public SyncService(AppConfig config, DataSourceFactory dataSources, DatabaseKind activeKind,
                        AuthSession session) {
@@ -74,35 +75,96 @@ public final class SyncService {
     }
 
     private java.sql.Connection openPostgres() throws SQLException {
-        if (settings != null) {
-            String host = settings.get("sync.pg.host", "localhost");
-            String port = settings.get("sync.pg.port", "5432");
-            String database = settings.get("sync.pg.database", "archaeo");
-            String user = settings.get("sync.pg.user", "archaeo");
-            String encoded = settings.get("sync.pg.password_enc", "");
-            String password = "";
-            if (vault != null && encoded != null && !encoded.isBlank()) {
-                try {
-                    password = vault.decrypt(encoded);
-                } catch (RuntimeException e) {
-                    throw new SQLException("Не удалось расшифровать пароль PostgreSQL", e);
+        return openPostgres(true);
+    }
+
+    private java.sql.Connection openPostgres(boolean includeSchema) throws SQLException {
+        if (settings == null) {
+            if (!dataSources.postgresConfigured()) {
+                throw new SQLException("PostgreSQL не настроен");
+            }
+            return dataSources.postgresDataSource().getConnection();
+        }
+        java.util.Properties props = new java.util.Properties();
+        props.setProperty("user", setting("sync.pg.user", "archaeo"));
+        props.setProperty("password", serverPassword());
+        return java.sql.DriverManager.getConnection(serverUrl(includeSchema), props);
+    }
+
+    private String serverUrl(boolean includeSchema) {
+        String host = setting("sync.pg.host", "localhost");
+        String port = setting("sync.pg.port", "5432");
+        String database = setting("sync.pg.database", "archaeo");
+        String ssl = setting("sync.pg.sslmode", "disable");
+        StringBuilder url = new StringBuilder("jdbc:postgresql://")
+                .append(host).append(':').append(port).append('/').append(database)
+                .append("?sslmode=").append(ssl)
+                .append("&connectTimeout=3&socketTimeout=10&loginTimeout=3");
+        String schema = setting("sync.pg.schema", "").trim();
+        if (includeSchema && !schema.isBlank()) {
+            url.append("&currentSchema=")
+                    .append(java.net.URLEncoder.encode(schema, java.nio.charset.StandardCharsets.UTF_8));
+        }
+        return url.toString();
+    }
+
+    private String serverPassword() throws SQLException {
+        String encoded = setting("sync.pg.password_enc", "");
+        if (vault != null && encoded != null && !encoded.isBlank()) {
+            try {
+                String password = vault.decrypt(encoded);
+                if (password != null && !password.isBlank()) {
+                    return password;
+                }
+            } catch (RuntimeException e) {
+                throw new SQLException("Не удалось расшифровать пароль PostgreSQL", e);
+            }
+        }
+        if (config.postgres() != null && config.postgres().password() != null) {
+            return config.postgres().password();
+        }
+        return "";
+    }
+
+    private String setting(String key, String fallback) {
+        return settings == null ? fallback : settings.get(key, fallback);
+    }
+
+    /**
+     * Создаёт схему и применяет миграции PostgreSQL по текущим sync-настройкам.
+     * Выполняется один раз за процесс; при смене сервера приложение просит
+     * перезапуск, чтобы не мигрировать чужую БД случайно.
+     */
+    public synchronized void ensureServerSchema() {
+        if (serverSchemaReady) {
+            return;
+        }
+        String schema = setting("sync.pg.schema", "").trim();
+        try {
+            if (!schema.isBlank()) {
+                try (Connection connection = openPostgres(false);
+                     Statement statement = connection.createStatement()) {
+                    statement.execute("CREATE SCHEMA IF NOT EXISTS \""
+                            + schema.replace("\"", "\"\"") + "\"");
                 }
             }
-            if ((password == null || password.isBlank()) && config.postgres() != null) {
-                password = config.postgres().password();
+            org.postgresql.ds.PGSimpleDataSource dataSource = new org.postgresql.ds.PGSimpleDataSource();
+            dataSource.setUrl(serverUrl(true));
+            if (settings == null) {
+                if (!dataSources.postgresConfigured()) {
+                    throw new SQLException("PostgreSQL не настроен");
+                }
+                dataSource.setUser(config.postgres().user());
+                dataSource.setPassword(config.postgres().password());
+            } else {
+                dataSource.setUser(setting("sync.pg.user", "archaeo"));
+                dataSource.setPassword(serverPassword());
             }
-            String ssl = settings.get("sync.pg.sslmode", "disable");
-            String url = "jdbc:postgresql://" + host + ":" + port + "/" + database
-                    + "?sslmode=" + ssl + "&connectTimeout=3&socketTimeout=10&loginTimeout=3";
-            java.util.Properties props = new java.util.Properties();
-            props.setProperty("user", user);
-            props.setProperty("password", password == null ? "" : password);
-            return java.sql.DriverManager.getConnection(url, props);
+            new MigrationService(dataSource, DatabaseKind.POSTGRES).migrate();
+            serverSchemaReady = true;
+        } catch (SQLException e) {
+            throw new IllegalStateException("Не удалось подготовить PostgreSQL: " + e.getMessage(), e);
         }
-        if (!dataSources.postgresConfigured()) {
-            throw new SQLException("PostgreSQL не настроен");
-        }
-        return openPostgres();
     }
 
     public void record(String entity, Object entityId, String op, Map<String, Object> payload,
@@ -204,6 +266,17 @@ public final class SyncService {
         }
     }
 
+    /** После смены сервера в настройках схему нужно проверить заново. */
+    public synchronized void resetServerSchema() {
+        serverSchemaReady = false;
+        status.set(SyncStatus.DISABLED);
+    }
+
+    /** Текущий пользователь нужен только для deleted_by в очереди. */
+    public void setSession(AuthSession session) {
+        this.session = session;
+    }
+
     public ReadOnlyObjectProperty<SyncStatus> statusProperty() {
         return status.getReadOnlyProperty();
     }
@@ -243,6 +316,7 @@ public final class SyncService {
     public ConnectionCheck checkConnection() {
         lastCheck = Instant.now();
         try {
+            ensureServerSchema();
             if (!dataSourceAvailable()) {
                 status.set(SyncStatus.OFFLINE);
                 lastError = "PostgreSQL недоступен";
@@ -259,7 +333,7 @@ public final class SyncService {
     }
 
     /** Полный цикл: проверка связи и отправка очереди. */
-    public PushReport runCycle(String trigger) {
+    public synchronized PushReport runCycle(String trigger) {
         if (status.get() == SyncStatus.SYNCING) {
             return new PushReport(0, 0, 0, "Синхронизация уже выполняется");
         }
@@ -329,7 +403,15 @@ public final class SyncService {
     }
 
     /** Пробует отправить pending-события в PostgreSQL; возвращает число применённых. */
-    public PushReport push() {
+    public synchronized PushReport push() {
+        if (settings != null && !settings.getBoolean("sync.enabled", false)) {
+            return new PushReport(0, 0, 0, "PostgreSQL недоступен");
+        }
+        try {
+            ensureServerSchema();
+        } catch (RuntimeException e) {
+            return new PushReport(0, 0, 0, e.getMessage());
+        }
         if (!dataSourceAvailable()) {
             return new PushReport(0, 0, 0, "PostgreSQL недоступен");
         }
@@ -354,7 +436,20 @@ public final class SyncService {
                 apply(item, type);
                 mark(item.queueId(), "synced", null);
                 applied++;
-            } catch (RuntimeException | SQLException e) {
+            } catch (SQLException e) {
+                if ("23505".equals(e.getSQLState()) && "create".equals(item.op())) {
+                    // Событие уже было применено ранее (например, после сетевого
+                    // таймаута). Повторный insert не должен навсегда оставлять
+                    // запись в failed.
+                    mark(item.queueId(), "synced", "Уже есть на сервере");
+                    applied++;
+                } else {
+                    failed++;
+                    mark(item.queueId(), "failed", e.getMessage());
+                    log.warn("Не удалось синхронизировать {} #{}: {}", item.entity(),
+                            item.entityId(), e.getMessage());
+                }
+            } catch (RuntimeException e) {
                 failed++;
                 mark(item.queueId(), "failed", e.getMessage());
                 log.warn("Не удалось синхронизировать {} #{}: {}", item.entity(),
@@ -405,9 +500,7 @@ public final class SyncService {
 
     /** Копирует актуальные строки выбранной сущности из PostgreSQL в SQLite-реплику. */
     public int refreshReplica(EntityType type) {
-        if (!dataSources.postgresAvailable()) {
-            throw new IllegalStateException("PostgreSQL недоступен");
-        }
+        ensureServerSchema();
         List<Map<String, Object>> rows = new ArrayList<>();
         String select = "SELECT * FROM " + type.table();
         try (Connection source = openPostgres();

@@ -102,7 +102,7 @@ public final class MainController {
         applyCollapsed(context.settingsService().getBoolean("ui.sidebar.collapsed", false));
         updateDatabaseStatus();
         context.syncService().statusProperty().addListener((observable, oldValue, newValue) ->
-                updateDatabaseStatus());
+                javafx.application.Platform.runLater(this::updateDatabaseStatus));
         statusChip.setOnMouseClicked(event -> {
             if (canAccess(Section.SYNC)) {
                 select(Section.SYNC);
