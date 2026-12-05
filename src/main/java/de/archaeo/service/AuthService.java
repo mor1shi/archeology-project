@@ -295,6 +295,24 @@ public final class AuthService {
         return currentSession.get();
     }
 
+    /**
+     * Перечитывает профиль текущего пользователя после изменения имени,
+     * аватара или 2FA. Пароль и список прав при этом не кешируются надолго.
+     */
+    public AuthSession refreshCurrentSession() {
+        AuthSession existing = currentSession.get();
+        if (existing == null) {
+            return null;
+        }
+        AuthSession refreshed = jpa.read(entityManager -> users.findById(entityManager, existing.userId())
+                .map(user -> toSession(user, existing.sessionId(), existing.startedAt(), existing.expiresAt()))
+                .orElse(null));
+        if (refreshed != null) {
+            currentSession.set(refreshed);
+        }
+        return refreshed;
+    }
+
     public void clearCurrentSession() {
         currentSession.set(null);
     }

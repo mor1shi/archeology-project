@@ -1,0 +1,115 @@
+package de.archaeo.integration;
+
+import de.archaeo.domain.dto.CrudRow;
+import de.archaeo.domain.meta.EntityType;
+import de.archaeo.domain.meta.FieldDef;
+import de.archaeo.security.AuthSession;
+import de.archaeo.service.CrudService;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/** Обогащение памятников внешними данными и импорт демо-коллекций. */
+public final class IntegrationService {
+    private final CrudService crud;
+    private final WikidataClient wikidata;
+    private final OsmClient osm;
+    private final MuseumProvider museum;
+    private final MuseumProvider europeana;
+
+    public IntegrationService(CrudService crud, WikidataClient wikidata, OsmClient osm,
+                              MuseumProvider museum, MuseumProvider europeana) {
+        this.crud = crud;
+        this.wikidata = wikidata;
+        this.osm = osm;
+        this.museum = museum;
+        this.europeana = europeana;
+    }
+
+    public List<WikidataClient.ExternalEntity> searchWikidata(String text) {
+        return wikidata.search(text, 12);
+    }
+
+    public WikidataClient.ExternalEntity wikidataEntity(String qid) {
+        return wikidata.entity(qid);
+    }
+
+    public List<OsmClient.ExternalSite> searchOsm(String text) {
+        return osm.search(text, 8);
+    }
+
+    public List<OsmClient.ExternalSite> overpass(double south, double west, double north, double east) {
+        return osm.archaeologicalSites(south, west, north, east, 100);
+    }
+
+    public List<MuseumProvider.MuseumItem> searchMuseum(String text) {
+        return museum.search(text, 20);
+    }
+
+    public List<MuseumProvider.MuseumItem> searchEuropeana(String text) {
+        return europeana.search(text, 20);
+    }
+
+    public long applyWikidata(long monumentId, WikidataClient.ExternalEntity entity) {
+        CrudRow current = crud.get(EntityType.MONUMENT, monumentId);
+        if (current == null) {
+            throw new IllegalArgumentException("Памятник не найден");
+        }
+        Map<String, Object> values = currentValues(current);
+        values.put("wikidata_id", entity.id());
+        if (entity.latitude() != null) {
+            values.put("latitude", entity.latitude());
+        }
+        if (entity.longitude() != null) {
+            values.put("longitude", entity.longitude());
+        }
+        if (entity.imageUrl() != null) {
+            values.put("image_url", entity.imageUrl());
+        }
+        if ((current.get("description") == null || String.valueOf(current.get("description")).isBlank())
+                && entity.description() != null) {
+            values.put("description", entity.description());
+        }
+        crud.update(EntityType.MONUMENT, monumentId, values);
+        return monumentId;
+    }
+
+    public long applyOsm(long monumentId, OsmClient.ExternalSite site) {
+        CrudRow current = crud.get(EntityType.MONUMENT, monumentId);
+        if (current == null) {
+            throw new IllegalArgumentException("Памятник не найден");
+        }
+        Map<String, Object> values = currentValues(current);
+        values.put("osm_id", site.id());
+        if (site.latitude() != null) {
+            values.put("latitude", site.latitude());
+        }
+        if (site.longitude() != null) {
+            values.put("longitude", site.longitude());
+        }
+        crud.update(EntityType.MONUMENT, monumentId, values);
+        return monumentId;
+    }
+
+    public long importMuseumCollection(MuseumProvider.MuseumItem item) {
+        Map<String, Object> values = new LinkedHashMap<>();
+        values.put("name", item.title());
+        values.put("museum", item.museum());
+        values.put("source_api", item.demo() ? "museum_api" : "europeana");
+        values.put("external_collection_id", item.externalCollectionId());
+        values.put("url", item.url());
+        return ((Number) crud.create(EntityType.COLLECTION, values)).longValue();
+    }
+
+    private static Map<String, Object> currentValues(CrudRow row) {
+        Map<String, Object> values = new LinkedHashMap<>();
+        for (FieldDef field : EntityType.MONUMENT.formFields()) {
+            if (field.kind() == de.archaeo.domain.meta.FieldKind.TIMESTAMP || field.readOnly()) {
+                continue;
+            }
+            values.put(field.column(), row.get(field.column()));
+        }
+        return values;
+    }
+}

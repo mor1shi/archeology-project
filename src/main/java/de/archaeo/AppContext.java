@@ -6,22 +6,35 @@ import de.archaeo.db.DataSourceFactory;
 import de.archaeo.db.DatabaseKind;
 import de.archaeo.db.JpaFactory;
 import de.archaeo.db.MigrationService;
+import de.archaeo.integration.DemoMuseumProvider;
+import de.archaeo.integration.EuropeanaProvider;
+import de.archaeo.integration.HttpApiClient;
+import de.archaeo.integration.OsmClient;
+import de.archaeo.integration.WikidataClient;
 import de.archaeo.repository.AuditRepository;
 import de.archaeo.repository.SessionRepository;
 import de.archaeo.repository.UserRepository;
 import de.archaeo.security.PasswordHasher;
 import de.archaeo.security.SecretVault;
 import de.archaeo.security.TotpService;
+import de.archaeo.service.ApiCacheService;
+import de.archaeo.service.ApiConfigService;
 import de.archaeo.service.AuditService;
 import de.archaeo.service.AuthService;
 import de.archaeo.service.DemoAccountInitializer;
+import de.archaeo.service.NotificationService;
+import de.archaeo.service.SavedFilterService;
 import de.archaeo.service.SettingsService;
+import de.archaeo.service.UserProfileService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import javax.sql.DataSource;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Ручной DI-контейнер приложения.
@@ -44,12 +57,25 @@ public final class AppContext implements AutoCloseable {
     private AuthService authService;
     private AuditService auditService;
     private DemoAccountInitializer demoAccountInitializer;
+    private UserProfileService userProfileService;
+    private SavedFilterService savedFilterService;
+    private NotificationService notificationService;
+    private ApiCacheService apiCacheService;
+    private ApiConfigService apiConfigService;
+    private HttpApiClient httpApiClient;
+    private WikidataClient wikidataClient;
+    private OsmClient osmClient;
+    private DemoMuseumProvider demoMuseumProvider;
+    private EuropeanaProvider europeanaProvider;
+    private ScheduledExecutorService scheduler;
 
     private volatile StartupReport startupReport;
     private volatile boolean closed;
 
     private AppContext(AppConfig config) {
         this.config = config;
+        System.setProperty("archaeo.data.dir", config.dataDir().toString());
+        System.setProperty("archaeo.logs.dir", config.loggingDir().toString());
         this.dataSources = new DataSourceFactory(config);
         this.sqliteMigrations = new MigrationService(dataSources.sqliteMigrationDataSource(), DatabaseKind.SQLITE);
         this.postgresMigrations = config.dbMode().usesPostgres()
@@ -112,6 +138,17 @@ public final class AppContext implements AutoCloseable {
             authService = new AuthService(jpa, users, sessions, auditRepository,
                     passwordHasher, new TotpService(), secretVault);
             auditService = new AuditService(jpa, auditRepository);
+            userProfileService = new UserProfileService(jpa, users, secretVault,
+                    new TotpService(), activeDataSource);
+            savedFilterService = new SavedFilterService(activeDataSource, activeKind);
+            notificationService = new NotificationService(activeDataSource, activeKind);
+            apiCacheService = new ApiCacheService(activeDataSource, activeKind);
+            apiConfigService = new ApiConfigService(activeDataSource, activeKind, secretVault);
+            httpApiClient = new HttpApiClient(apiConfigService, apiCacheService);
+            wikidataClient = new WikidataClient(httpApiClient);
+            osmClient = new OsmClient(httpApiClient);
+            demoMuseumProvider = new DemoMuseumProvider();
+            europeanaProvider = new EuropeanaProvider(httpApiClient, apiConfigService);
             settingsService = new SettingsService(activeDataSource, activeKind);
             demoAccountInitializer = new DemoAccountInitializer(jpa, users, passwordHasher);
             if (config.demoData()) {
@@ -137,8 +174,32 @@ public final class AppContext implements AutoCloseable {
                 offlineFallback
         );
         startupReport = report;
+        startScheduler();
         log.info("БД готова: {}", report.summary());
         return report;
+    }
+
+    private void startScheduler() {
+        scheduler = Executors.newSingleThreadScheduledExecutor(runnable -> {
+            Thread thread = new Thread(runnable, "archaeo-scheduler");
+            thread.setDaemon(true);
+            return thread;
+        });
+        // Ежечасное обслуживание: устаревший кеш и автоматическая резервная
+        // копия SQLite. Полные окна расписаний настраиваются в админ-панели.
+        scheduler.scheduleAtFixedRate(() -> {
+            try {
+                apiCacheService.cleanupExpired();
+                if (settingsService.getBoolean("backup.auto", true)) {
+                    var backup = new de.archaeo.service.BackupService(config, dataSources, activeKind);
+                    backup.create();
+                }
+                new de.archaeo.service.ExportScheduleService(activeDataSource(), activeKind,
+                        config.dataDir().resolve("exports"), auditService).runDue();
+            } catch (RuntimeException e) {
+                log.warn("Плановая задача обслуживания не выполнена: {}", e.getMessage());
+            }
+        }, 1, 6, TimeUnit.HOURS);
     }
 
     private static String rootMessage(Throwable throwable) {
@@ -194,12 +255,56 @@ public final class AppContext implements AutoCloseable {
         return requireInitialized(auditService, "аудит");
     }
 
+    public UserProfileService userProfileService() {
+        return requireInitialized(userProfileService, "профиль пользователя");
+    }
+
+    public SavedFilterService savedFilterService() {
+        return requireInitialized(savedFilterService, "сохранённые фильтры");
+    }
+
+    public NotificationService notificationService() {
+        return requireInitialized(notificationService, "уведомления");
+    }
+
+    public ApiCacheService apiCacheService() {
+        return requireInitialized(apiCacheService, "кеш API");
+    }
+
+    public ApiConfigService apiConfigService() {
+        return requireInitialized(apiConfigService, "настройки API");
+    }
+
+    public HttpApiClient httpApiClient() {
+        return requireInitialized(httpApiClient, "HTTP-клиент");
+    }
+
+    public WikidataClient wikidataClient() {
+        return requireInitialized(wikidataClient, "Wikidata");
+    }
+
+    public OsmClient osmClient() {
+        return requireInitialized(osmClient, "OpenStreetMap");
+    }
+
+    public DemoMuseumProvider demoMuseumProvider() {
+        return requireInitialized(demoMuseumProvider, "демо-музей");
+    }
+
+    public EuropeanaProvider europeanaProvider() {
+        return requireInitialized(europeanaProvider, "Europeana");
+    }
+
     public SecretVault secretVault() {
         return requireInitialized(secretVault, "хранилище секретов");
     }
 
     public DemoAccountInitializer demoAccountInitializer() {
         return requireInitialized(demoAccountInitializer, "демо-учётки");
+    }
+
+    public de.archaeo.db.SyncService syncService(de.archaeo.security.AuthSession session) {
+        return new de.archaeo.db.SyncService(config, dataSources, activeKind(), session);
     }
 
     public StartupReport startupReport() {
@@ -225,6 +330,9 @@ public final class AppContext implements AutoCloseable {
         }
         closed = true;
         try {
+            if (scheduler != null) {
+                scheduler.shutdownNow();
+            }
             if (settingsService != null) {
                 settingsService.close();
             }

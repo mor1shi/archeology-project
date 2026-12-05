@@ -16,6 +16,7 @@ public final class Messages {
 
     public Messages(String languageCode) {
         this.locale = "en".equalsIgnoreCase(languageCode) ? Locale.ENGLISH : Locale.of("ru");
+        Locale.setDefault(locale);
     }
 
     private static Properties load(String code) {
@@ -47,6 +48,7 @@ public final class Messages {
 
     public void setLanguage(String languageCode) {
         this.locale = "en".equalsIgnoreCase(languageCode) ? Locale.ENGLISH : Locale.of("ru");
+        Locale.setDefault(locale);
     }
 
     public boolean isRussian() {
