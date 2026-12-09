@@ -1,16 +1,16 @@
 <component name="ProjectRunConfigurationManager">
   <configuration default="false" name="Archaeo · PostgreSQL (online)" type="Application" factoryName="Application">
-    <option name="MAIN_CLASS_NAME" value="de.archaeo.Launcher" />
-    <module name="archaeo" />
-    <option name="VM_PARAMETERS" value="-Dfile.encoding=UTF-8" />
     <envs>
       <env name="ARCHAEO_DB_MODE" value="online" />
-      <env name="ARCHAEO_PG_URL" value="jdbc:postgresql://localhost:5432/archaeo" />
-      <env name="ARCHAEO_PG_USER" value="archaeo" />
-      <env name="ARCHAEO_PG_PASSWORD" value="archaeo_dev" />
+      <env name="ARCHAEO_PG_URL" value="jdbc:postgresql://localhost:5432/archeology_db" />
+      <env name="ARCHAEO_PG_USER" value="postgres" />
+      <env name="ARCHAEO_PG_PASSWORD" value="2" />
       <env name="ARCHAEO_DATA_DIR" value="~/.archaeo-online" />
       <env name="ARCHAEO_LOGS_DIR" value="~/.archaeo-online/logs" />
     </envs>
+    <option name="MAIN_CLASS_NAME" value="de.archaeo.Launcher" />
+    <module name="archeology-project" />
+    <option name="VM_PARAMETERS" value="-Dfile.encoding=UTF-8" />
     <method v="2">
       <option name="Make" enabled="true" />
     </method>

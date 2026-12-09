@@ -2,6 +2,10 @@ package de.archaeo.service;
 
 import de.archaeo.AppContext;
 import de.archaeo.config.AppConfig;
+import de.archaeo.domain.dto.CrudQuery;
+import de.archaeo.domain.meta.EntityType;
+import de.archaeo.integration.IntegrationService;
+import de.archaeo.integration.WikidataClient;
 import de.archaeo.security.AuthSession;
 import de.archaeo.security.LoginOutcome;
 import org.junit.jupiter.api.AfterEach;
@@ -10,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 
@@ -93,6 +98,24 @@ class InfrastructureServicesTest {
         assertThat(admin.list()).filteredOn(user -> user.id() == id)
                 .allMatch(UserAdminService.UserRow::blocked);
         admin.revokeSessions(id);
+    }
+
+    @Test
+    void filtersHandleCyrillicAndApiEpochIsApplied() {
+        CrudService crud = new CrudService(context.activeDataSource(), context.activeKind(),
+                context.auditService(), session, context.syncService(session));
+        assertThat(crud.list(EntityType.MONUMENT, new CrudQuery("", Map.of(
+                "site_type", "Мегалитическая гробница"), false, 0, 20, "name", true)).total())
+                .isEqualTo(4);
+        assertThat(crud.list(EntityType.MONUMENT, new CrudQuery("", Map.of(
+                "district", "Нижняя Саксония"), false, 0, 20, "name", true)).total())
+                .isEqualTo(2);
+
+        IntegrationService integration = new IntegrationService(crud, context.wikidataClient(),
+                context.osmClient(), context.demoMuseumProvider(), context.europeanaProvider());
+        integration.applyWikidata(1L, new WikidataClient.ExternalEntity("Q240198",
+                "Sieben Steinhäuser", "desc", 52.8, 9.79, null, false, Instant.now()), 3);
+        assertThat(crud.get(EntityType.MONUMENT, 1L).get("epoch_id")).isEqualTo(3);
     }
 
     @Test

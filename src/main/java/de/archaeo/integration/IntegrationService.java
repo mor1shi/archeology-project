@@ -94,6 +94,10 @@ public final class IntegrationService {
     }
 
     public long applyArtifactWikidata(long artifactId, WikidataClient.ExternalEntity entity) {
+        return applyArtifactWikidata(artifactId, entity, null);
+    }
+
+    public long applyArtifactWikidata(long artifactId, WikidataClient.ExternalEntity entity, Object epochId) {
         CrudRow current = crud.get(EntityType.ARTIFACT, artifactId);
         if (current == null) {
             throw new IllegalArgumentException("Артефакт не найден");
@@ -101,6 +105,9 @@ public final class IntegrationService {
         Map<String, Object> values = currentValues(EntityType.ARTIFACT, current);
         values.put("source_api", WikidataClient.SOURCE);
         values.put("external_item_id", entity.id());
+        if (epochId != null) {
+            values.put("epoch_id", epochId);
+        }
         if (entity.imageUrl() != null) {
             values.put("image_url", entity.imageUrl());
         }
@@ -117,12 +124,19 @@ public final class IntegrationService {
     }
 
     public long applyWikidata(long monumentId, WikidataClient.ExternalEntity entity) {
+        return applyWikidata(monumentId, entity, null);
+    }
+
+    public long applyWikidata(long monumentId, WikidataClient.ExternalEntity entity, Object epochId) {
         CrudRow current = crud.get(EntityType.MONUMENT, monumentId);
         if (current == null) {
             throw new IllegalArgumentException("Памятник не найден");
         }
         Map<String, Object> values = currentValues(EntityType.MONUMENT, current);
         values.put("wikidata_id", entity.id());
+        if (epochId != null) {
+            values.put("epoch_id", epochId);
+        }
         if (entity.latitude() != null) {
             values.put("latitude", entity.latitude());
         }

@@ -1,5 +1,6 @@
 package de.archaeo.ui;
 
+import de.archaeo.domain.dto.Option;
 import de.archaeo.i18n.Messages;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
@@ -56,6 +57,70 @@ public final class Ui {
             label.getStyleClass().add(styleClass);
         }
         return label;
+    }
+
+    /** Привязывает диалог к окну и не даёт KDE/JavaFX сжать развёрнутое окно. */
+    public static void initOwner(javafx.scene.control.Dialog<?> dialog, Window owner) {
+        dialog.initOwner(owner);
+        if (!(owner instanceof javafx.stage.Stage stage)) {
+            return;
+        }
+        double width = stage.getWidth();
+        double height = stage.getHeight();
+        boolean maximized = stage.isMaximized();
+        boolean fullScreen = stage.isFullScreen();
+        boolean[] restoring = {false};
+        Runnable restore = () -> {
+            if (restoring[0]) {
+                return;
+            }
+            restoring[0] = true;
+            try {
+                if (fullScreen) {
+                    stage.setFullScreen(true);
+                } else {
+                    if (maximized) {
+                        stage.setMaximized(false);
+                    }
+                    stage.setWidth(width);
+                    stage.setHeight(height);
+                }
+            } finally {
+                javafx.application.Platform.runLater(() -> restoring[0] = false);
+            }
+        };
+        javafx.beans.value.ChangeListener<Number> sizeGuard = (observable, oldValue, newValue) -> {
+            if (dialog.isShowing() && !restoring[0]
+                    && (Math.abs(stage.getWidth() - width) > 2
+                    || Math.abs(stage.getHeight() - height) > 2)) {
+                restore.run();
+            }
+        };
+        dialog.setOnShown(event -> {
+            restore.run();
+            stage.widthProperty().addListener(sizeGuard);
+            stage.heightProperty().addListener(sizeGuard);
+            javafx.animation.PauseTransition delay =
+                    new javafx.animation.PauseTransition(javafx.util.Duration.millis(120));
+            delay.setOnFinished(finished -> restore.run());
+            delay.play();
+        });
+        dialog.setOnHidden(event -> {
+            stage.widthProperty().removeListener(sizeGuard);
+            stage.heightProperty().removeListener(sizeGuard);
+            restore.run();
+        });
+    }
+
+    public static void filterPrompt(javafx.scene.control.ComboBox<Option> combo, String prompt) {
+        combo.setPromptText(prompt);
+        combo.setButtonCell(new javafx.scene.control.ListCell<>() {
+            @Override
+            protected void updateItem(Option item, boolean empty) {
+                super.updateItem(item, empty);
+                setText(item == null ? prompt : item.label());
+            }
+        });
     }
 
     public static HBox toolbar(Node... nodes) {
@@ -153,7 +218,7 @@ public final class Ui {
         javafx.scene.layout.StackPane pane = new javafx.scene.layout.StackPane(view);
         pane.setStyle("-fx-background-color: #1F1D19; -fx-padding: 8;");
         javafx.scene.control.Dialog<Void> dialog = new javafx.scene.control.Dialog<>();
-        dialog.initOwner(owner);
+        initOwner(dialog, owner);
         dialog.setTitle(messages.get("photo.preview"));
         dialog.getDialogPane().setContent(pane);
         dialog.getDialogPane().getButtonTypes().add(javafx.scene.control.ButtonType.CLOSE);
@@ -162,7 +227,7 @@ public final class Ui {
 
     public static void error(Window owner, String title, String text, Throwable error) {
         Alert alert = new Alert(Alert.AlertType.ERROR);
-        alert.initOwner(owner);
+        initOwner(alert, owner);
         styleDialog(alert, owner);
         alert.setTitle(title);
         alert.setHeaderText(title);
@@ -187,7 +252,7 @@ public final class Ui {
 
     public static boolean confirm(Window owner, String title, String text, Messages messages) {
         Alert alert = new Alert(Alert.AlertType.CONFIRMATION);
-        alert.initOwner(owner);
+        initOwner(alert, owner);
         styleDialog(alert, owner);
         alert.setTitle(title);
         alert.setHeaderText(title);

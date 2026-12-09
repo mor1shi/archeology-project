@@ -19,7 +19,7 @@
                     <Label fx:id="brandTitle" styleClass="sidebar-title"/>
                     <Label fx:id="brandSubtitle" styleClass="sidebar-subtitle"/>
                 </VBox>
-                <Region HBox.hgrow="ALWAYS"/>
+                <Region fx:id="brandSpacer" HBox.hgrow="ALWAYS"/>
                 <Button fx:id="collapseButton" styleClass="icon-button"/>
             </HBox>
 

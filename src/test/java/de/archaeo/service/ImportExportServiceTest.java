@@ -11,6 +11,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -97,6 +98,54 @@ class ImportExportServiceTest {
                 EntityType.MONUMENT.tableFields(), ImportExportService.Format.PDF, pdfOut,
                 StandardCharsets.UTF_8, ',', "Памятники");
         assertThat(Files.size(pdfOut)).isGreaterThan(1000);
+    }
+
+    @Test
+    void importsXlsxJsonSqlAndDelimitedCsv() throws Exception {
+        Path xlsx = tempDir.resolve("epochs.xlsx");
+        try (org.apache.poi.xssf.usermodel.XSSFWorkbook workbook =
+                     new org.apache.poi.xssf.usermodel.XSSFWorkbook();
+             java.io.OutputStream out = Files.newOutputStream(xlsx)) {
+            org.apache.poi.ss.usermodel.Sheet sheet = workbook.createSheet("Epochs");
+            org.apache.poi.ss.usermodel.Row header = sheet.createRow(0);
+            header.createCell(0).setCellValue("name");
+            header.createCell(1).setCellValue("year_start");
+            org.apache.poi.ss.usermodel.Row row = sheet.createRow(1);
+            row.createCell(0).setCellValue("XLSX эпоха");
+            row.createCell(1).setCellValue(400);
+            workbook.write(out);
+        }
+        ImportExportService.TableData xlsxData = service.read(xlsx,
+                ImportExportService.Format.XLSX, StandardCharsets.UTF_8, ',');
+        assertThat(xlsxData.headers()).containsExactly("name", "year_start");
+        assertThat(service.importRows(EntityType.EPOCH, xlsxData,
+                Map.of("name", "name", "year_start", "year_start"),
+                ImportExportService.DuplicateMode.SKIP, (a, b) -> {
+                }, () -> false).imported()).isEqualTo(1);
+
+        Path json = tempDir.resolve("epochs.json");
+        Files.writeString(json, "[{\"name\":\"JSON эпоха\",\"year_start\":500}]",
+                StandardCharsets.UTF_8);
+        ImportExportService.TableData jsonData = service.read(json,
+                ImportExportService.Format.JSON, StandardCharsets.UTF_8, ',');
+        assertThat(service.importRows(EntityType.EPOCH, jsonData,
+                Map.of("name", "name", "year_start", "year_start"),
+                ImportExportService.DuplicateMode.SKIP, (a, b) -> {
+                }, () -> false).imported()).isEqualTo(1);
+
+        service.importSql("INSERT INTO epoch (name, year_start) VALUES ('SQL эпоха', 600);");
+        assertThat(crud.list(EntityType.EPOCH,
+                new CrudQuery("SQL эпоха", Map.of(), false, 0, 20, "name", true)).total())
+                .isEqualTo(1);
+
+        Path csv = tempDir.resolve("epochs-cp1251.csv");
+        Files.writeString(csv, "Название;Начало\nCSV эпоха;700\n", Charset.forName("Windows-1251"));
+        ImportExportService.TableData csvData = service.read(csv,
+                ImportExportService.Format.CSV, Charset.forName("Windows-1251"), ';');
+        assertThat(service.importRows(EntityType.EPOCH, csvData,
+                Map.of("Название", "name", "Начало", "year_start"),
+                ImportExportService.DuplicateMode.SKIP, (a, b) -> {
+                }, () -> false).imported()).isEqualTo(1);
     }
 
     @Test

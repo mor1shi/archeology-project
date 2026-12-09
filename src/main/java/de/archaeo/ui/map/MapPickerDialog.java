@@ -3,6 +3,7 @@ package de.archaeo.ui.map;
 import de.archaeo.i18n.Messages;
 import javafx.geometry.Insets;
 import javafx.scene.control.ButtonType;
+import de.archaeo.ui.Ui;
 import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
 import javafx.scene.layout.BorderPane;
@@ -18,7 +19,7 @@ public final class MapPickerDialog {
 
     public static double[] show(Window owner, Messages messages, Double latitude, Double longitude) {
         Dialog<double[]> dialog = new Dialog<>();
-        dialog.initOwner(owner);
+        Ui.initOwner(dialog, owner);
         dialog.setTitle(messages.get("map.picker.title"));
         dialog.getDialogPane().getButtonTypes().addAll(ButtonType.OK, ButtonType.CANCEL);
         StaticMapCanvas canvas = new StaticMapCanvas();

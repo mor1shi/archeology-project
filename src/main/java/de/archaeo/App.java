@@ -14,6 +14,7 @@ import javafx.concurrent.Task;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Parent;
+import javafx.scene.image.Image;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
@@ -91,6 +92,13 @@ public class App extends Application {
             }
         });
         this.primaryStage = stage;
+        try (java.io.InputStream icon = App.class.getResourceAsStream("/images/app-icon.png")) {
+            if (icon != null) {
+                stage.getIcons().add(new Image(icon));
+            }
+        } catch (java.io.IOException ignored) {
+            // Иконка не критична для запуска.
+        }
         stage.setMinWidth(1024);
         stage.setMinHeight(768);
         stage.setFullScreenExitHint("");
@@ -267,7 +275,9 @@ public class App extends Application {
             controller.installHotkeys(scene);
             primaryStage.setTitle(messages.get("main.nav.monuments"));
             if (!mainWindowInitialized) {
-                WindowState.apply(primaryStage, context.settingsService());
+                if (!isFullWindow()) {
+                    WindowState.apply(primaryStage, context.settingsService());
+                }
                 mainWindowInitialized = true;
             }
             primaryStage.show();
@@ -275,6 +285,15 @@ public class App extends Application {
             log.error("Не удалось загрузить главное окно", e);
             showError(e);
         }
+    }
+
+    private boolean isFullWindow() {
+        if (primaryStage.isMaximized() || primaryStage.isFullScreen()) {
+            return true;
+        }
+        Rectangle2D bounds = Screen.getPrimary().getVisualBounds();
+        return primaryStage.getWidth() >= bounds.getWidth() - 8
+                && primaryStage.getHeight() >= bounds.getHeight() - 8;
     }
 
     private void onLoggedIn(AuthSession session) {

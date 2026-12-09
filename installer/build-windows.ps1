@@ -18,6 +18,7 @@ $common = @(
   "--main-class", "de.archaeo.App",
   "--name", "Archaeo",
   "--app-version", "1.3.0",
+  "--icon", "installer\app-icon.ico",
   "--dest", "installer\build",
   "--win-menu",
   "--win-shortcut",

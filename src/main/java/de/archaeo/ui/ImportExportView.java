@@ -71,14 +71,14 @@ public final class ImportExportView extends BorderPane {
         importButton.setDisable(!session.can("import"));
         importButton.setOnAction(event -> {
             ImportWizardDialog dialog = new ImportWizardDialog(context, session, messages, entity.getValue());
-            dialog.initOwner(getScene() == null ? null : getScene().getWindow());
+            Ui.initOwner(dialog, getScene() == null ? null : getScene().getWindow());
             dialog.showAndWait();
         });
         Button exportButton = Ui.button(messages.get("io.export"), FontAwesomeSolid.FILE_EXPORT, "secondary-button");
         exportButton.setDisable(!session.can("export"));
         exportButton.setOnAction(event -> {
             ExportDialog dialog = new ExportDialog(context, session, messages, entity.getValue(), List.of());
-            dialog.initOwner(getScene() == null ? null : getScene().getWindow());
+            Ui.initOwner(dialog, getScene() == null ? null : getScene().getWindow());
             dialog.showAndWait();
         });
         HBox actions = new HBox(8, new Label(messages.get("io.entity")), entity, importButton, exportButton);
@@ -152,7 +152,7 @@ public final class ImportExportView extends BorderPane {
 
     private void createSchedule(javafx.scene.control.TableView<ExportScheduleService.Schedule> table) {
         javafx.scene.control.Dialog<javafx.scene.control.ButtonType> dialog = new javafx.scene.control.Dialog<>();
-        dialog.initOwner(getScene() == null ? null : getScene().getWindow());
+        Ui.initOwner(dialog, getScene() == null ? null : getScene().getWindow());
         dialog.setTitle(messages.get("io.schedule.create"));
         dialog.getDialogPane().getButtonTypes().addAll(
                 javafx.scene.control.ButtonType.OK, javafx.scene.control.ButtonType.CANCEL);

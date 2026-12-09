@@ -152,7 +152,7 @@ public final class MonumentDetailView extends BorderPane {
         enrich.setOnAction(event -> {
             ApiCatalogDialog dialog = new ApiCatalogDialog(context, session, messages,
                     EntityType.MONUMENT, monumentId, this::load);
-            dialog.initOwner(getScene() == null ? null : getScene().getWindow());
+            Ui.initOwner(dialog, getScene() == null ? null : getScene().getWindow());
             dialog.showAndWait();
             load();
         });

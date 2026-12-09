@@ -177,7 +177,7 @@ public final class ArtifactCardsView extends BorderPane {
         button.setOnAction(event -> {
             ApiCatalogDialog dialog = new ApiCatalogDialog(context, session, messages,
                     EntityType.ARTIFACT, null, this::reload);
-            dialog.initOwner(window());
+            Ui.initOwner(dialog, window());
             dialog.showAndWait();
         });
         return button;
@@ -193,7 +193,10 @@ public final class ArtifactCardsView extends BorderPane {
     private Button resetButton() {
         Button button = Ui.button(messages.get("cards.reset"), FontAwesomeSolid.TIMES, "secondary-button");
         button.setOnAction(event -> {
-            filterControls.values().forEach(combo -> combo.setValue(null));
+            filterControls.values().forEach(combo -> {
+                combo.setValue(null);
+                combo.getSelectionModel().clearSelection();
+            });
             search.clear();
             query = new CrudQuery("", Map.of(), false, 0, query.pageSize(), "name", true);
             reload();
@@ -222,7 +225,7 @@ public final class ArtifactCardsView extends BorderPane {
             task.getValue().forEach((column, options) -> {
                 ComboBox<Option> combo = new ComboBox<>();
                 combo.getItems().setAll(options);
-                combo.setPromptText(switch (column) {
+                Ui.filterPrompt(combo, switch (column) {
                     case "epoch_id" -> messages.get("cards.filter.epoch");
                     case "collection_id" -> messages.get("artifacts.filter.collection");
                     case "artifact_type" -> messages.get("artifacts.filter.type");

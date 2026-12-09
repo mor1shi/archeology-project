@@ -340,6 +340,7 @@ public final class SyncService {
         status.set(SyncStatus.SYNCING);
         Instant started = Instant.now();
         int pushed = 0;
+        int pulled = 0;
         int conflicts = 0;
         int failed = 0;
         String error = null;
@@ -354,6 +355,15 @@ public final class SyncService {
             conflicts = report.conflicts();
             failed = report.failed();
             error = report.error();
+            if (settings == null || settings.getBoolean("sync.pull.enabled", true)) {
+                for (EntityType type : EntityType.crudEntities()) {
+                    try {
+                        pulled += pullNewRows(type);
+                    } catch (RuntimeException e) {
+                        log.warn("Не удалось получить новые строки {}: {}", type.table(), e.getMessage());
+                    }
+                }
+            }
             lastSuccess = Instant.now();
             status.set(conflicts > 0 ? SyncStatus.CONFLICT
                     : failed > 0 ? SyncStatus.ERROR
@@ -363,7 +373,7 @@ public final class SyncService {
             lastError = error;
             status.set(SyncStatus.ERROR);
         }
-        recordRun(started, trigger, pushed, 0, conflicts, failed, error);
+        recordRun(started, trigger, pushed, pulled, conflicts, failed, error);
         return new PushReport(pushed, conflicts, failed, error);
     }
 
@@ -495,6 +505,62 @@ public final class SyncService {
             statement.executeUpdate();
         } catch (SQLException e) {
             throw new IllegalStateException("Не удалось вернуть ошибки в очередь", e);
+        }
+    }
+
+    /**
+     * Добавляет в SQLite только те строки PostgreSQL, которых там ещё нет.
+     * Существующие локальные строки не перезаписываются и не удаляются —
+     * локальные изменения имеют приоритет до разрешения конфликта.
+     */
+    public int pullNewRows(EntityType type) {
+        List<Map<String, Object>> rows = new ArrayList<>();
+        try (Connection source = openPostgres();
+             PreparedStatement statement = source.prepareStatement("SELECT * FROM " + type.table());
+             ResultSet rs = statement.executeQuery()) {
+            while (rs.next()) {
+                rows.add(readRow(rs));
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException("Не удалось прочитать PostgreSQL: " + e.getMessage(), e);
+        }
+        int inserted = 0;
+        try (Connection target = dataSources.sqliteDataSource().getConnection()) {
+            target.setAutoCommit(false);
+            try {
+                for (Map<String, Object> row : rows) {
+                    String uuid = string(row.get("sync_uuid"));
+                    if (uuid != null && exists(target, type, "sync_uuid", uuid)) {
+                        continue;
+                    }
+                    Object id = row.get(type.primaryKey());
+                    if (id != null && exists(target, type, type.primaryKey(), id)) {
+                        continue;
+                    }
+                    upsertReplica(target, type, row);
+                    inserted++;
+                }
+                target.commit();
+            } catch (SQLException e) {
+                target.rollback();
+                throw e;
+            } finally {
+                target.setAutoCommit(true);
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException("Не удалось обновить SQLite-реплику: " + e.getMessage(), e);
+        }
+        return inserted;
+    }
+
+    private static boolean exists(Connection connection, EntityType type, String column, Object value)
+            throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(
+                "SELECT 1 FROM " + type.table() + " WHERE " + column + " = ? LIMIT 1")) {
+            statement.setObject(1, value);
+            try (ResultSet rs = statement.executeQuery()) {
+                return rs.next();
+            }
         }
     }
 

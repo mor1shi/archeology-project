@@ -210,7 +210,7 @@ public final class AdminView extends BorderPane {
                 return;
             }
             Dialog<ButtonType> dialog = new Dialog<>();
-            dialog.initOwner(window());
+            Ui.initOwner(dialog, window());
             dialog.setTitle(messages.get("admin.user.reset"));
             dialog.getDialogPane().getButtonTypes().addAll(ButtonType.OK, ButtonType.CANCEL);
             PasswordInput password = new PasswordInput(messages);
@@ -256,7 +256,7 @@ public final class AdminView extends BorderPane {
 
     private void createUser() {
         Dialog<ButtonType> dialog = new Dialog<>();
-        dialog.initOwner(window());
+        Ui.initOwner(dialog, window());
         dialog.setTitle(messages.get("admin.user.create"));
         dialog.getDialogPane().getButtonTypes().addAll(ButtonType.OK, ButtonType.CANCEL);
         TextField login = new TextField();
@@ -295,7 +295,7 @@ public final class AdminView extends BorderPane {
         }
         ChoiceDialog<String> dialog = new ChoiceDialog<>(selected.roleCode(),
                 "guest", "operator", "manager", "admin");
-        dialog.initOwner(window());
+        Ui.initOwner(dialog, window());
         dialog.setTitle(messages.get("admin.user.role"));
         dialog.showAndWait().ifPresent(role -> async(() -> {
             users.updateRole(selected.id(), role);
@@ -375,7 +375,7 @@ public final class AdminView extends BorderPane {
             return;
         }
         Dialog<ButtonType> dialog = new Dialog<>();
-        dialog.initOwner(window());
+        Ui.initOwner(dialog, window());
         dialog.setTitle(messages.get("admin.api.edit"));
         dialog.getDialogPane().getButtonTypes().addAll(ButtonType.OK, ButtonType.CANCEL);
         TextField base = new TextField(Ui.text(config.baseUrl()));

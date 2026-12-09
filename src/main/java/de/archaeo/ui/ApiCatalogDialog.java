@@ -194,8 +194,9 @@ public final class ApiCatalogDialog extends Dialog<Void> {
     private void updateTargetFields() {
         boolean monument = selectedType == EntityType.MONUMENT;
         boolean create = targetId == null;
-        epoch.setVisible(create && monument);
-        epoch.setManaged(create && monument);
+        // Эпоху можно менять и при применении к уже открытой карточке.
+        epoch.setVisible(true);
+        epoch.setManaged(true);
         excavation.setVisible(create && !monument);
         excavation.setManaged(create && !monument);
     }
@@ -258,15 +259,15 @@ public final class ApiCatalogDialog extends Dialog<Void> {
         Task<Void> task = new Task<>() {
             @Override
             protected Void call() {
+                Object epochId = epoch.getValue() == null ? null : epoch.getValue().id();
                 if (targetId != null) {
                     if (selectedType == EntityType.ARTIFACT) {
-                        integration.applyArtifactWikidata(targetId, entity);
+                        integration.applyArtifactWikidata(targetId, entity, epochId);
                     } else {
-                        integration.applyWikidata(targetId, entity);
+                        integration.applyWikidata(targetId, entity, epochId);
                     }
                 } else if (selectedType == EntityType.ARTIFACT) {
-                    integration.importArtifact(entity, excavation.getValue().id(),
-                            epoch.getValue() == null ? null : epoch.getValue().id());
+                    integration.importArtifact(entity, excavation.getValue().id(), epochId);
                 } else {
                     integration.importMonument(entity, epoch.getValue().id());
                 }

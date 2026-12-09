@@ -331,7 +331,7 @@ public final class SyncView extends BorderPane {
         javafx.scene.control.ChoiceDialog<SyncService.Resolution> dialog =
                 new javafx.scene.control.ChoiceDialog<>(SyncService.Resolution.LOCAL,
                         SyncService.Resolution.LOCAL, SyncService.Resolution.SERVER, SyncService.Resolution.MERGE);
-        dialog.initOwner(window());
+        Ui.initOwner(dialog, window());
         dialog.setTitle(messages.get("sync.resolve"));
         dialog.setHeaderText(messages.get("sync.resolve.hint"));
         dialog.showAndWait().ifPresent(resolution -> {

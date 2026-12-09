@@ -17,7 +17,7 @@ Flyway, регистрация, фотографии, статичная кар�
 без WebView и сетевых тайлов, фоновая синхронизация PostgreSQL, универсальный
 CRUD, карточки и поиск, профиль/настройки, интеграции Wikidata/OSM/музей
 с кешем, импорт/экспорт, машина состояний раскопов, отчёты, админ-панель,
-резервные копии, 61 тест и jpackage app-image.
+резервные копии, 63 теста и jpackage app-image.
 
 Полный отчёт: [`docs/REPORT.md`](docs/REPORT.md). Чек-лист SRS:
 [`docs/SRS-CHECKLIST.md`](docs/SRS-CHECKLIST.md). Ограничения честно перечислены
@@ -167,9 +167,9 @@ src/main/java/de/archaeo/
        ReportsView, ImportExportView, SyncView, AdminView, dialogs)
   util/ (MaskingMessageConverter)
 src/main/resources/
-  fxml/ css/ i18n/ images/ web/leaflet/
-  db/migration/{postgresql,sqlite}/V1..V9
-  db/migration/undo/{postgresql,sqlite}/U1..U9
+  fxml/ css/ i18n/ images/
+  db/migration/{postgresql,sqlite}/V1..V17
+  db/migration/undo/{postgresql,sqlite}/U1..U17
 docs/  REPORT.md, SRS-CHECKLIST.md, EXPLAIN.md, API.md, openapi.yaml,
        ER-chen.png, DECISIONS.md, DB.md, samples/, report_assets/
 installer/ build-linux.sh, build-windows.ps1

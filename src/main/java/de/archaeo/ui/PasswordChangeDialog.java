@@ -28,7 +28,7 @@ public final class PasswordChangeDialog {
         Dialog<ButtonType> dialog = new Dialog<>();
         dialog.setTitle(messages.get("login.change.title"));
         if (owner != null) {
-            dialog.initOwner(owner);
+            Ui.initOwner(dialog, owner);
         }
         dialog.setResizable(false);
 

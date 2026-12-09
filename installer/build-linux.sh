@@ -25,6 +25,7 @@ rm -rf installer/build/Archaeo
   --main-class de.archaeo.App \
   --name Archaeo \
   --app-version 1.3.0 \
+  --icon src/main/resources/images/app-icon.png \
   --dest installer/build \
   --runtime-image "$JAVA_HOME" \
   --java-options '-Dfile.encoding=UTF-8' \

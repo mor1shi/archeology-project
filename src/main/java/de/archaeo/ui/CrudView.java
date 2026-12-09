@@ -338,7 +338,7 @@ public final class CrudView extends BorderPane {
                 importAction.run();
             } else {
                 ImportWizardDialog dialog = new ImportWizardDialog(context, session, messages, type);
-                dialog.initOwner(window());
+                Ui.initOwner(dialog, window());
                 dialog.showAndWait();
                 reload();
             }
@@ -356,7 +356,7 @@ public final class CrudView extends BorderPane {
             } else {
                 java.util.List<CrudRow> selected = new ArrayList<>(table.getSelectionModel().getSelectedItems());
                 ExportDialog dialog = new ExportDialog(context, session, messages, type, selected);
-                dialog.initOwner(window());
+                Ui.initOwner(dialog, window());
                 dialog.showAndWait();
             }
         });

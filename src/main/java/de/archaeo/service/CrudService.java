@@ -497,8 +497,10 @@ public final class CrudService {
                 where.append(" AND ").append(column).append(" = ?");
                 params.add(new BigDecimal(value.trim()));
             } else {
-                where.append(" AND LOWER(CAST(").append(column).append(" AS TEXT)) = ?");
-                params.add(value.trim().toLowerCase(Locale.ROOT));
+                // Значения фильтров приходят из DISTINCT этого же столбца,
+                // поэтому сравниваем точно: SQLite LOWER() не работает с кириллицей.
+                where.append(" AND CAST(").append(column).append(" AS TEXT) = ?");
+                params.add(value.trim());
             }
         }
         String sort = query.sortColumn();

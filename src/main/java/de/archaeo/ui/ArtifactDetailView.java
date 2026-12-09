@@ -133,7 +133,7 @@ public final class ArtifactDetailView extends BorderPane {
         load.setOnAction(event -> {
             ApiCatalogDialog dialog = new ApiCatalogDialog(context, session, messages,
                     EntityType.ARTIFACT, artifactId, this::load);
-            dialog.initOwner(window());
+            Ui.initOwner(dialog, window());
             dialog.showAndWait();
             load();
         });

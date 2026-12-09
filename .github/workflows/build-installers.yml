@@ -1,0 +1,45 @@
+name: Сборка установщиков
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Собрать Linux app-image
+        run: bash installer/build-linux.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Archaeo-linux
+          path: |
+            installer/build/Archaeo-linux-portable.tar.gz
+            installer/build/Archaeo/**
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Установить WiX Toolset
+        run: choco install wixtoolset --version=3.14.1 -y
+      - name: Собрать Windows EXE и MSI
+        shell: pwsh
+        run: ./installer/build-windows.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Archaeo-windows
+          path: |
+            installer/build/*.exe
+            installer/build/*.msi
