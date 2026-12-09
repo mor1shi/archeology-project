@@ -540,6 +540,42 @@ public final class SyncService {
         }
     }
 
+    /** UUID строк, которые уже есть в PostgreSQL (для бейджа хранения). */
+    public java.util.Set<String> serverUuids(EntityType type, java.util.Collection<String> uuids) {
+        if (uuids == null || uuids.isEmpty()
+                || status() == SyncStatus.DISABLED || status() == SyncStatus.OFFLINE
+                || status() == SyncStatus.ERROR
+                || (settings != null && !settings.getBoolean("sync.enabled", false))) {
+            return java.util.Set.of();
+        }
+        StringBuilder sql = new StringBuilder("SELECT sync_uuid FROM ")
+                .append(type.table()).append(" WHERE sync_uuid IN (");
+        for (int i = 0; i < uuids.size(); i++) {
+            if (i > 0) {
+                sql.append(',');
+            }
+            sql.append('?');
+        }
+        sql.append(')');
+        try (Connection connection = openPostgres();
+             PreparedStatement statement = connection.prepareStatement(sql.toString())) {
+            int index = 1;
+            for (String uuid : uuids) {
+                statement.setString(index++, uuid);
+            }
+            java.util.Set<String> result = new java.util.HashSet<>();
+            try (ResultSet rs = statement.executeQuery()) {
+                while (rs.next()) {
+                    result.add(rs.getString(1));
+                }
+            }
+            return result;
+        } catch (SQLException | RuntimeException e) {
+            log.debug("Не удалось проверить наличие строк в PostgreSQL: {}", e.getMessage());
+            return java.util.Set.of();
+        }
+    }
+
     /**
      * Добавляет в SQLite только те строки PostgreSQL, которых там ещё нет.
      * Существующие локальные строки не перезаписываются и не удаляются —

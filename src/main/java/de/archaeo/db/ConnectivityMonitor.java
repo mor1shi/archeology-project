@@ -30,7 +30,7 @@ public final class ConnectivityMonitor implements AutoCloseable {
         if (closed) {
             return;
         }
-        schedule(5);
+        schedule(1);
     }
 
     private synchronized void schedule(long delaySeconds) {

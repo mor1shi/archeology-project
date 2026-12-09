@@ -75,7 +75,12 @@ public final class MonumentsView extends BorderPane {
     private CrudView tableMode;
     private boolean cardsVisible = true;
     private StackPane centerHost;
+    private int lastPages = 1;
+    private Button previousButton;
+    private Button nextButton;
+    private final ComboBox<String> pageSize = new ComboBox<>();
     private Map<Long, String> covers = Map.of();
+    private java.util.Set<String> serverUuids = java.util.Set.of();
 
     public MonumentsView(AppContext context, AuthSession session, Messages messages,
                          Consumer<Long> openDetail) {
@@ -291,8 +296,13 @@ public final class MonumentsView extends BorderPane {
         Task<CardPage> task = new Task<>() {
             @Override
             protected CardPage call() {
-                return new CardPage(crud.list(EntityType.MONUMENT, current),
-                        context.photoService(session).coverThumbs("monument"));
+                PageResult<CrudRow> page = crud.list(EntityType.MONUMENT, current);
+                java.util.List<String> uuids = page.items().stream()
+                        .map(row -> row.get("sync_uuid"))
+                        .filter(value -> value != null && !String.valueOf(value).isBlank())
+                        .map(String::valueOf).toList();
+                return new CardPage(page, context.photoService(session).coverThumbs("monument"),
+                        context.syncService(session).serverUuids(EntityType.MONUMENT, uuids));
             }
         };
         task.setOnSucceeded(event -> {
@@ -302,6 +312,7 @@ public final class MonumentsView extends BorderPane {
             CardPage result = task.getValue();
             PageResult<CrudRow> page = result.page();
             covers = result.covers();
+            serverUuids = result.serverUuids();
             if (page.items().isEmpty()) {
                 Label empty = new Label(messages.get("cards.empty"));
                 empty.getStyleClass().add("muted");
@@ -309,8 +320,13 @@ public final class MonumentsView extends BorderPane {
             } else {
                 cards.getChildren().setAll(page.items().stream().map(this::card).toList());
             }
-            pageLabel.setText(messages.format("crud.page", page.page() + 1, page.pages(), page.total()));
+            lastPages = Math.max(1, page.pages());
+            pageLabel.setText(messages.format("crud.page", page.page() + 1, lastPages, page.total()));
             totalLabel.setText(messages.format("cards.total", page.total()));
+            if (previousButton != null) {
+                previousButton.setDisable(page.page() <= 0);
+                nextButton.setDisable(page.page() + 1 >= lastPages);
+            }
             busy.setVisible(false);
         });
         task.setOnFailed(event -> {
@@ -325,19 +341,32 @@ public final class MonumentsView extends BorderPane {
         HBox pager = new HBox(8);
         pager.setAlignment(Pos.CENTER_RIGHT);
         pager.getStyleClass().add("pager");
-        Button previous = Ui.button("‹", null, "icon-button");
-        previous.setOnAction(event -> {
+        previousButton = Ui.button("‹", null, "icon-button");
+        previousButton.setOnAction(event -> {
             if (query.page() > 0) {
                 query = query.withPage(query.page() - 1);
                 reload();
             }
         });
-        Button next = Ui.button("›", null, "icon-button");
-        next.setOnAction(event -> {
-            query = query.withPage(query.page() + 1);
+        nextButton = Ui.button("›", null, "icon-button");
+        nextButton.setOnAction(event -> {
+            if (query.page() + 1 < lastPages) {
+                query = query.withPage(query.page() + 1);
+                reload();
+            }
+        });
+        pageSize.getItems().setAll("12", "24", "48", "96");
+        pageSize.setValue(String.valueOf(query.pageSize()));
+        pageSize.setOnAction(event -> {
+            if (pageSize.getValue() == null) {
+                return;
+            }
+            query = new CrudQuery(query.search(), query.filters(), query.deleted(), 0,
+                    Integer.parseInt(pageSize.getValue()), query.sortColumn(), query.ascending());
             reload();
         });
-        pager.getChildren().addAll(totalLabel, Ui.spacer(), pageLabel, previous, next);
+        pager.getChildren().addAll(totalLabel, Ui.spacer(),
+                new Label(messages.get("crud.pageSize")), pageSize, pageLabel, previousButton, nextButton);
         return pager;
     }
 
@@ -380,12 +409,14 @@ public final class MonumentsView extends BorderPane {
         } else {
             preview.getChildren().add(placeholder(row.get("site_type") == null ? "?" : String.valueOf(row.get("site_type"))));
         }
-        Label published = new Label(row.get("published") == null || "true".equalsIgnoreCase(String.valueOf(row.get("published")))
-                || "1".equals(String.valueOf(row.get("published"))) ? messages.get("cards.published") : messages.get("cards.draft"));
-        published.getStyleClass().add("card-published");
-        StackPane.setAlignment(published, Pos.TOP_RIGHT);
-        StackPane.setMargin(published, new Insets(10));
-        preview.getChildren().add(published);
+        String syncUuid = row.get("sync_uuid") == null ? "" : String.valueOf(row.get("sync_uuid"));
+        boolean onServer = !syncUuid.isBlank() && serverUuids.contains(syncUuid);
+        Label storage = new Label(messages.get(onServer ? "cards.storage.server" : "cards.storage.local"));
+        storage.getStyleClass().addAll("card-published",
+                onServer ? "storage-server" : "storage-local");
+        StackPane.setAlignment(storage, Pos.TOP_RIGHT);
+        StackPane.setMargin(storage, new Insets(10));
+        preview.getChildren().add(storage);
 
         VBox bottom = new VBox(3);
         bottom.getStyleClass().add("monument-card-bottom");
@@ -428,7 +459,8 @@ public final class MonumentsView extends BorderPane {
         return getScene() == null ? null : getScene().getWindow();
     }
 
-    private record CardPage(PageResult<CrudRow> page, Map<Long, String> covers) {
+    private record CardPage(PageResult<CrudRow> page, Map<Long, String> covers,
+                            java.util.Set<String> serverUuids) {
     }
 
     private static final class RegionLine extends javafx.scene.layout.Region {

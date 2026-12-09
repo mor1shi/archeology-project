@@ -96,10 +96,7 @@ public final class ApiCatalogDialog extends Dialog<Void> {
 
         importButton = Ui.button(messages.get(targetId == null ? "api.import" : "api.apply"),
                 targetId == null ? FontAwesomeSolid.PLUS : FontAwesomeSolid.CHECK, "primary-button");
-        importButton.setDisable(true);
         importButton.setOnAction(event -> importSelected());
-        results.getSelectionModel().selectedItemProperty().addListener((observable, oldValue, newValue) ->
-                importButton.setDisable(newValue == null));
         contentButtons();
 
         loadTargets(crud);

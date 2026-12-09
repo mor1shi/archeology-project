@@ -142,9 +142,18 @@ bash installer/build-linux.sh     # app-image + portable tar.gz
 ```
 
 Скрипт создаёт `installer/build/Archaeo`, portable tar.gz и использует
-иконку `src/main/resources/images/app-icon.png`. Windows EXE/MSI собираются
-скриптом `installer/build-windows.ps1` на Windows + WiX; GitHub Actions
-workflow `.github/workflows/build-installers.yml` собирает обе платформы.
+иконку `src/main/resources/images/app-icon.png`. Тихая установка Linux:
+
+```bash
+tar -xzf installer/build/Archaeo-linux-portable.tar.gz -C /tmp/archaeo
+/tmp/archaeo/install-linux.sh
+```
+
+Windows EXE/MSI и portable ZIP собираются скриптом
+`installer/build-windows.ps1` на Windows + WiX; GitHub Actions workflow
+`.github/workflows/build-installers.yml` собирает обе платформы.
+Тихая установка: `Archaeo-1.3.0.exe /quiet` или
+`msiexec /i Archaeo-1.3.0.msi /qn`.
 Docker-коробка PostgreSQL: `docker compose up -d` (см. `docker/README.md`).
 
 ## Конфигурация

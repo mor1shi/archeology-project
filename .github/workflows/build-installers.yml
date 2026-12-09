@@ -22,6 +22,7 @@ jobs:
           name: Archaeo-linux
           path: |
             installer/build/Archaeo-linux-portable.tar.gz
+            installer/build/*.deb
             installer/build/Archaeo/**
 
   windows:
@@ -43,3 +44,19 @@ jobs:
           path: |
             installer/build/*.exe
             installer/build/*.msi
+            installer/build/Archaeo-windows-portable.zip
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Собрать macOS DMG
+        run: bash installer/build-macos.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Archaeo-macos
+          path: installer/build/macos/**

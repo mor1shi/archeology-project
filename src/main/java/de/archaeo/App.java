@@ -361,7 +361,10 @@ public class App extends Application {
         StackPane.setMargin(version, new Insets(0, 20, 16, 0));
         box.getChildren().addAll(mark, title, subtitle, splashProgress, splashSubtitle);
         card.getChildren().addAll(box, version);
-        Scene scene = new Scene(card, 760, 460, javafx.scene.paint.Color.TRANSPARENT);
+        StackPane root = new StackPane(card);
+        root.setPadding(new Insets(20));
+        root.setStyle("-fx-background-color: transparent;");
+        Scene scene = new Scene(root, 800, 500, javafx.scene.paint.Color.TRANSPARENT);
         splashStage.setScene(scene);
         splashStage.initStyle(StageStyle.TRANSPARENT);
         splashStage.centerOnScreen();

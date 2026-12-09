@@ -266,7 +266,7 @@
 }
 
 .dot-online {
-    -fx-background-color: -olive;
+    -fx-background-color: #3E9B4F;
 }
 
 .dot-offline {
@@ -1073,4 +1073,17 @@
 
 .register-hint {
     -fx-text-fill: -muted;
+}
+
+.storage-local {
+    -fx-text-fill: #6F6A5A;
+}
+.storage-server {
+    -fx-background-color: #6F7F5E;
+    -fx-text-fill: #FFFFFF;
+}
+
+.avatar-image {
+    -fx-background-color: transparent;
+    -fx-padding: 0;
 }

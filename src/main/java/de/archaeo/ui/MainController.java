@@ -345,7 +345,30 @@ public final class MainController {
     }
 
     private void updateUserChip() {
+        avatarLabel.setGraphic(null);
+        avatarLabel.getStyleClass().remove("avatar-image");
         avatarLabel.setText(session.initials());
+        String avatarPath = session.avatarPath();
+        if (avatarPath != null && !avatarPath.isBlank()) {
+            try {
+                java.nio.file.Path file = java.nio.file.Path.of(avatarPath);
+                if (java.nio.file.Files.isRegularFile(file)) {
+                    javafx.scene.image.Image image = new javafx.scene.image.Image(
+                            file.toUri().toString(), false);
+                    if (!image.isError()) {
+                        javafx.scene.image.ImageView view = new javafx.scene.image.ImageView(image);
+                        ImageFit.cover(view, image, 34, 34);
+                        javafx.scene.shape.Circle clip = new javafx.scene.shape.Circle(17, 17, 17);
+                        view.setClip(clip);
+                        avatarLabel.setText("");
+                        avatarLabel.setGraphic(view);
+                        avatarLabel.getStyleClass().add("avatar-image");
+                    }
+                }
+            } catch (RuntimeException e) {
+                log.debug("Не удалось загрузить аватар: {}", e.getMessage());
+            }
+        }
         userNameLabel.setText(session.displayName());
         userRoleLabel.setText(roleName());
     }
@@ -386,8 +409,10 @@ public final class MainController {
         brandText.setManaged(!collapsed);
         brandSpacer.setVisible(!collapsed);
         brandSpacer.setManaged(!collapsed);
-        statusChip.setVisible(!collapsed);
-        statusChip.setManaged(!collapsed);
+        statusChip.setVisible(true);
+        statusChip.setManaged(true);
+        statusChip.setAlignment(collapsed ? Pos.CENTER : Pos.CENTER_LEFT);
+        statusChip.setMaxWidth(collapsed ? 36 : Double.MAX_VALUE);
         dbStatusLabel.setVisible(!collapsed);
         dbStatusLabel.setManaged(!collapsed);
         languageButton.setVisible(!collapsed);

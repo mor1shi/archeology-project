@@ -347,65 +347,11 @@ public final class AdminView extends BorderPane {
                 apiColumn(messages.get("admin.api.rate"), config -> String.valueOf(config.rateLimitPerMinute())),
                 apiColumn(messages.get("admin.api.enabled"), config -> config.enabled() ? "✓" : "—")
         );
-        Button edit = Ui.button(messages.get("admin.api.edit"), FontAwesomeSolid.PEN, "primary-button");
-        edit.setOnAction(event -> editApi(table.getSelectionModel().getSelectedItem()));
-        Button test = Ui.button(messages.get("admin.api.test"), FontAwesomeSolid.PLUG, "secondary-button");
-        test.setOnAction(event -> {
-            ApiConfigService.ApiConfig selected = table.getSelectionModel().getSelectedItem();
-            if (selected == null) {
-                return;
-            }
-            if (selected.baseUrl() == null || selected.baseUrl().isBlank()) {
-                Ui.warning(window(), messages.get("admin.api.test"), messages.get("admin.api.noUrl"));
-                return;
-            }
-            async(() -> {
-                context.httpApiClient().get(selected.source(), "connect:" + System.nanoTime(),
-                        java.net.URI.create(selected.baseUrl()), java.util.Map.of(), 1);
-                return true;
-            }, ok -> Ui.info(window(), messages.get("admin.api.test"), messages.get("admin.api.reachable")));
-        });
-        content.getChildren().addAll(new HBox(8, edit, test), table);
+        Label hint = new Label(messages.get("admin.api.readOnly"));
+        hint.getStyleClass().add("muted");
+        content.getChildren().addAll(hint, table);
         async(apiConfigs::list, table.getItems()::setAll);
         return scroll(content);
-    }
-
-    private void editApi(ApiConfigService.ApiConfig config) {
-        if (config == null) {
-            return;
-        }
-        Dialog<ButtonType> dialog = new Dialog<>();
-        Ui.initOwner(dialog, window());
-        dialog.setTitle(messages.get("admin.api.edit"));
-        dialog.getDialogPane().getButtonTypes().addAll(ButtonType.OK, ButtonType.CANCEL);
-        TextField base = new TextField(Ui.text(config.baseUrl()));
-        TextField key = new TextField();
-        key.setPromptText(messages.get("admin.api.keyHint"));
-        TextField timeout = new TextField(String.valueOf(config.timeoutSeconds()));
-        TextField retries = new TextField(String.valueOf(config.retries()));
-        TextField rate = new TextField(String.valueOf(config.rateLimitPerMinute()));
-        CheckBox enabled = new CheckBox(messages.get("admin.api.enabled"));
-        enabled.setSelected(config.enabled());
-        GridPane grid = new GridPane();
-        grid.setHgap(10);
-        grid.setVgap(8);
-        int row = 0;
-        for (Node node : List.of(new Label("Base URL"), base,
-                new Label("API key"), key,
-                new Label(messages.get("admin.api.timeout")), timeout,
-                new Label(messages.get("admin.api.retries")), retries,
-                new Label(messages.get("admin.api.rate")), rate,
-                new Label(), enabled)) {
-            grid.add(node, row % 2, row / 2);
-            row++;
-        }
-        dialog.getDialogPane().setContent(grid);
-        dialog.showAndWait().filter(ButtonType.OK::equals).ifPresent(button -> async(() -> {
-            apiConfigs.update(config.source(), base.getText(), key.getText(),
-                    Integer.parseInt(timeout.getText()), Integer.parseInt(retries.getText()),
-                    Integer.parseInt(rate.getText()), enabled.isSelected());
-            return null;
-        }, ignored -> Ui.success(window(), messages.get("admin.api.edit"), "")));
     }
 
     private Node cacheTab() {
@@ -638,7 +584,11 @@ public final class AdminView extends BorderPane {
                 result.setText(messages.get("admin.update.current"));
             }
         }));
-        content.getChildren().addAll(new Label(messages.get("admin.update.url")), url, save, check, result);
+        Label hint = new Label(messages.get("admin.update.hint"));
+        hint.setWrapText(true);
+        hint.getStyleClass().add("muted");
+        content.getChildren().addAll(hint, new Label(messages.get("admin.update.url")),
+                url, save, check, result);
         return scroll(content);
     }
 

@@ -89,6 +89,9 @@ public final class CrudView extends BorderPane {
     private final TextField search = new TextField();
     private final ComboBox<String> pageSize = new ComboBox<>();
     private final Label pageLabel = new Label();
+    private int lastPages = 1;
+    private Button previousButton;
+    private Button nextButton;
     private final CheckBox trash = new CheckBox();
     private final ProgressIndicator busy = new ProgressIndicator();
     private final FlowPane filters = new FlowPane(8, 8);
@@ -591,17 +594,19 @@ public final class CrudView extends BorderPane {
         HBox pager = new HBox(8);
         pager.setAlignment(Pos.CENTER_RIGHT);
         pager.getStyleClass().add("pager");
-        Button previous = Ui.button("‹", null, "icon-button");
-        previous.setOnAction(event -> {
+        previousButton = Ui.button("‹", null, "icon-button");
+        previousButton.setOnAction(event -> {
             if (query.page() > 0) {
                 query = query.withPage(query.page() - 1);
                 reload();
             }
         });
-        Button next = Ui.button("›", null, "icon-button");
-        next.setOnAction(event -> {
-            query = query.withPage(query.page() + 1);
-            reload();
+        nextButton = Ui.button("›", null, "icon-button");
+        nextButton.setOnAction(event -> {
+            if (query.page() + 1 < lastPages) {
+                query = query.withPage(query.page() + 1);
+                reload();
+            }
         });
         pageSize.getItems().setAll("25", "50", "100", "200");
         pageSize.setValue("50");
@@ -611,7 +616,7 @@ public final class CrudView extends BorderPane {
             reload();
         });
         pager.getChildren().addAll(new Label(messages.get("crud.pageSize")), pageSize,
-                Ui.spacer(), pageLabel, previous, next);
+                Ui.spacer(), pageLabel, previousButton, nextButton);
         return pager;
     }
 
@@ -620,7 +625,12 @@ public final class CrudView extends BorderPane {
         CrudQuery request = query;
         async(() -> crud.list(type, request), page -> {
             rows.setAll(page.items());
-            pageLabel.setText(messages.format("crud.page", page.page() + 1, page.pages(), page.total()));
+            lastPages = Math.max(1, page.pages());
+            pageLabel.setText(messages.format("crud.page", page.page() + 1, lastPages, page.total()));
+            if (previousButton != null) {
+                previousButton.setDisable(page.page() <= 0);
+                nextButton.setDisable(page.page() + 1 >= lastPages);
+            }
             busy.setVisible(false);
             if (currentId == null && !rows.isEmpty()) {
                 table.getSelectionModel().clearSelection();

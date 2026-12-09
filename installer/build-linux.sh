@@ -31,5 +31,26 @@ rm -rf installer/build/Archaeo
   --java-options '-Dfile.encoding=UTF-8' \
   --java-options '--module-path=$APPDIR/javafx --add-modules=javafx.controls,javafx.fxml'
 
-tar -C installer/build -czf installer/build/Archaeo-linux-portable.tar.gz Archaeo
-echo "Готово: installer/build/Archaeo и installer/build/Archaeo-linux-portable.tar.gz"
+cp installer/install-linux.sh installer/build/install-linux.sh
+tar -C installer/build -czf installer/build/Archaeo-linux-portable.tar.gz Archaeo install-linux.sh
+
+# DEB собирается только при наличии fakeroot; на Void Linux его обычно нет.
+if command -v fakeroot >/dev/null 2>&1; then
+  "$JAVA_HOME/bin/jpackage" \
+    --type deb \
+    --input target/package-input \
+    --main-jar archaeo.jar \
+    --main-class de.archaeo.App \
+    --name Archaeo \
+    --app-version 1.3.0 \
+    --dest installer/build \
+    --runtime-image "$JAVA_HOME" \
+    --icon src/main/resources/images/app-icon.png \
+    --linux-shortcut \
+    --linux-menu-group Utility \
+    --linux-deb-maintainer admin@example.org \
+    --java-options '-Dfile.encoding=UTF-8' \
+    --java-options '--module-path=$APPDIR/javafx --add-modules=javafx.controls,javafx.fxml'
+fi
+
+echo "Готово: installer/build/Archaeo, portable tar.gz и (при наличии fakeroot) DEB"
