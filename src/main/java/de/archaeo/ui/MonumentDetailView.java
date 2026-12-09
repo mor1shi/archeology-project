@@ -16,6 +16,7 @@ import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Tab;
+import javafx.scene.control.ChoiceDialog;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.TabPane;
@@ -61,18 +62,24 @@ public final class MonumentDetailView extends BorderPane {
     private final CrudService crud;
     private final Runnable onBack;
     private final Consumer<CrudRow> onEdit;
+    private final Consumer<Long> onAddExcavation;
+    private final java.util.function.BiConsumer<Long, Long> onAddArtifact;
     private final VBox content = new VBox(14);
     private CrudRow monument;
     private TabPane tabs;
 
     public MonumentDetailView(AppContext context, AuthSession session, Messages messages,
-                              long monumentId, Runnable onBack, Consumer<CrudRow> onEdit) {
+                              long monumentId, Runnable onBack, Consumer<CrudRow> onEdit,
+                              Consumer<Long> onAddExcavation,
+                              java.util.function.BiConsumer<Long, Long> onAddArtifact) {
         this.context = context;
         this.session = session;
         this.messages = messages;
         this.monumentId = monumentId;
         this.onBack = onBack;
         this.onEdit = onEdit;
+        this.onAddExcavation = onAddExcavation;
+        this.onAddArtifact = onAddArtifact;
         this.crud = new CrudService(context.activeDataSource(), context.activeKind(),
                 context.auditService(), session, context.syncService(session));
         getStyleClass().add("detail-page");
@@ -165,8 +172,10 @@ public final class MonumentDetailView extends BorderPane {
         tabs.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
         tabs.getTabs().addAll(
                 tab(messages.get("detail.tab.description"), descriptionTab(data.row())),
-                tab(messages.get("detail.tab.excavations"), rowsTable(EntityType.EXCAVATION, data.excavations())),
-                tab(messages.get("detail.tab.artifacts"), rowsTable(EntityType.ARTIFACT, data.artifacts())),
+                tab(messages.get("detail.tab.excavations"),
+                        excavationsTab(data.row(), data.excavations())),
+                tab(messages.get("detail.tab.artifacts"),
+                        artifactsTab(data.row(), data.artifacts(), data.excavations())),
                 tab(messages.get("detail.tab.map"), mapTab(data.row())),
                 tab(messages.get("detail.tab.photos"), new PhotoGallery(context, session, messages,
                         "monument", monumentId, text(data.row().get("image_url")))),
@@ -263,6 +272,56 @@ public final class MonumentDetailView extends BorderPane {
             }
         }
         return row.display(field);
+    }
+
+    private Node excavationsTab(CrudRow monument, List<CrudRow> rows) {
+        VBox box = new VBox(10);
+        Button add = Ui.button(messages.get("detail.addExcavation"), FontAwesomeSolid.PLUS,
+                "secondary-button");
+        add.setOnAction(event -> {
+            if (onAddExcavation != null) {
+                onAddExcavation.accept(monumentId);
+            }
+        });
+        box.getChildren().addAll(new HBox(8, add), rowsTable(EntityType.EXCAVATION, rows));
+        return box;
+    }
+
+    private Node artifactsTab(CrudRow monument, List<CrudRow> rows, List<CrudRow> excavations) {
+        VBox box = new VBox(10);
+        Button add = Ui.button(messages.get("detail.addArtifact"), FontAwesomeSolid.PLUS,
+                "secondary-button");
+        add.setDisable(excavations.isEmpty());
+        add.setOnAction(event -> {
+            if (onAddArtifact == null) {
+                return;
+            }
+            if (excavations.isEmpty()) {
+                Ui.info(getScene() == null ? null : getScene().getWindow(),
+                        messages.get("detail.addArtifact"), messages.get("detail.noExcavation"));
+                return;
+            }
+            if (excavations.size() == 1) {
+                onAddArtifact.accept(monumentId,
+                        ((Number) excavations.get(0).get("excavation_id")).longValue());
+                return;
+            }
+            Map<String, Long> choices = new java.util.LinkedHashMap<>();
+            for (CrudRow excavation : excavations) {
+                String label = Ui.text(excavation.get("register_no")) + " · "
+                        + Ui.text(excavation.get("year_start"));
+                choices.put(label, ((Number) excavation.get("excavation_id")).longValue());
+            }
+            ChoiceDialog<String> dialog = new ChoiceDialog<>(choices.keySet().iterator().next(),
+                    choices.keySet());
+            Ui.initOwner(dialog, getScene() == null ? null : getScene().getWindow());
+            dialog.setTitle(messages.get("detail.addArtifact"));
+            dialog.setHeaderText(messages.get("detail.chooseExcavation"));
+            dialog.showAndWait().ifPresent(choice ->
+                    onAddArtifact.accept(monumentId, choices.get(choice)));
+        });
+        box.getChildren().addAll(new HBox(8, add), rowsTable(EntityType.ARTIFACT, rows));
+        return box;
     }
 
     private Node rowsTable(EntityType type, List<CrudRow> rows) {

@@ -108,6 +108,7 @@ public final class CrudView extends BorderPane {
     private Button restoreButton;
     private Runnable importAction;
     private Runnable exportAction;
+    private Map<String, Object> pendingPreset;
 
     public CrudView(AppContext context, AuthSession session) {
         this(context, session, EntityType.MONUMENT);
@@ -152,6 +153,57 @@ public final class CrudView extends BorderPane {
         if (first != null) {
             first.requestFocus();
         }
+    }
+
+    /** Новая запись с предзаполненными полями (например, monument_id). */
+    public void newRecord(Map<String, Object> preset) {
+        newRecord();
+        if (preset == null || preset.isEmpty()) {
+            return;
+        }
+        pendingPreset = preset;
+        applyPreset(preset);
+    }
+
+    private void applyPreset(Map<String, Object> preset) {
+        for (FieldDef field : type.formFields()) {
+            if (!preset.containsKey(field.column())) {
+                continue;
+            }
+            Node control = controls.get(field.column());
+            Object value = preset.get(field.column());
+            if (control instanceof TextField text) {
+                text.setText(value == null ? "" : String.valueOf(value));
+            } else if (control instanceof TextArea area) {
+                area.setText(value == null ? "" : String.valueOf(value));
+            } else if (control instanceof DatePicker picker) {
+                try {
+                    picker.setValue(value == null ? null : LocalDate.parse(String.valueOf(value)));
+                } catch (RuntimeException ignored) {
+                    picker.setValue(null);
+                }
+            } else if (control instanceof CheckBox check) {
+                check.setSelected(value instanceof Boolean bool ? bool
+                        : "1".equals(String.valueOf(value)) || "true".equalsIgnoreCase(String.valueOf(value)));
+            } else if (control instanceof ComboBox<?> raw && field.kind() == FieldKind.FK) {
+                @SuppressWarnings("unchecked")
+                ComboBox<Option> combo = (ComboBox<Option>) raw;
+                if (combo.getItems().isEmpty()) {
+                    return;
+                }
+                combo.getItems().stream()
+                        .filter(option -> java.util.Objects.equals(
+                                String.valueOf(option.id()), String.valueOf(value)))
+                        .findFirst().ifPresentOrElse(combo::setValue, () -> combo.setValue(null));
+            } else if (control instanceof ComboBox<?> raw) {
+                @SuppressWarnings("unchecked")
+                ComboBox<String> combo = (ComboBox<String>) raw;
+                combo.setValue(value == null ? null : String.valueOf(value));
+            }
+        }
+        currentId = null;
+        selected = null;
+        saveButton.setDisable(!can("create"));
     }
 
     public void saveRecord() {
@@ -660,6 +712,11 @@ public final class CrudView extends BorderPane {
             });
             filterControls.forEach((column, combo) -> combo.getItems()
                     .setAll(options.filters().getOrDefault(column, List.of())));
+            if (pendingPreset != null) {
+                Map<String, Object> preset = pendingPreset;
+                pendingPreset = null;
+                applyPreset(preset);
+            }
         });
     }
 

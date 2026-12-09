@@ -237,8 +237,25 @@ public final class MainController {
         pageSubtitle.setText(messages.get("cards.detail.subtitle"));
         currentView = new MonumentDetailView(context, session, messages, monumentId,
                 () -> select(Section.MONUMENTS),
-                row -> selectCrud(EntityType.MONUMENT));
+                row -> selectCrud(EntityType.MONUMENT),
+                id -> openCreate(EntityType.EXCAVATION, Map.of("monument_id", id)),
+                (monument, excavation) -> openCreate(EntityType.ARTIFACT,
+                        Map.of("excavation_id", excavation)));
         contentHost.getChildren().setAll(currentView);
+    }
+
+    private void openCreate(EntityType type, Map<String, Object> preset) {
+        if (type == EntityType.EXCAVATION) {
+            select(Section.EXCAVATIONS);
+            if (crudView != null) {
+                crudView.newRecord(preset);
+            }
+        } else if (type == EntityType.ARTIFACT) {
+            select(Section.ARTIFACTS);
+            if (artifactView != null) {
+                artifactView.newRecord(preset);
+            }
+        }
     }
 
     private void openArtifact(long artifactId) {

@@ -104,11 +104,15 @@ public final class ArtifactCardsView extends BorderPane {
     }
 
     public void newRecord() {
+        newRecord(null);
+    }
+
+    public void newRecord(Map<String, Object> preset) {
         if (tableMode == null) {
             tableMode = new CrudView(context, session, EntityType.ARTIFACT);
         }
         showTable();
-        tableMode.newRecord();
+        tableMode.newRecord(preset);
     }
 
     private Node buildHeader() {
