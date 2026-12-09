@@ -92,9 +92,12 @@ public final class SyncService {
     }
 
     private String serverUrl(boolean includeSchema) {
+        return serverUrl(includeSchema, setting("sync.pg.database", "archaeo"));
+    }
+
+    private String serverUrl(boolean includeSchema, String database) {
         String host = setting("sync.pg.host", "localhost");
         String port = setting("sync.pg.port", "5432");
-        String database = setting("sync.pg.database", "archaeo");
         String ssl = setting("sync.pg.sslmode", "disable");
         StringBuilder url = new StringBuilder("jdbc:postgresql://")
                 .append(host).append(':').append(port).append('/').append(database)
@@ -130,6 +133,26 @@ public final class SyncService {
         return settings == null ? fallback : settings.get(key, fallback);
     }
 
+    private void createDatabaseIfMissing() throws SQLException {
+        String database = setting("sync.pg.database", "archaeo").trim();
+        if (database.isBlank()) {
+            throw new SQLException("Не задано имя базы PostgreSQL");
+        }
+        String escaped = database.replace("\"", "\"\"");
+        java.util.Properties props = new java.util.Properties();
+        props.setProperty("user", setting("sync.pg.user", "archaeo"));
+        props.setProperty("password", serverPassword());
+        try (Connection connection = java.sql.DriverManager.getConnection(
+                serverUrl(false, "postgres"), props);
+             Statement statement = connection.createStatement()) {
+            statement.execute("CREATE DATABASE \"" + escaped + "\"");
+        } catch (SQLException e) {
+            if (!"42P04".equals(e.getSQLState())) {
+                throw e;
+            }
+        }
+    }
+
     /**
      * Создаёт схему и применяет миграции PostgreSQL по текущим sync-настройкам.
      * Выполняется один раз за процесс; при смене сервера приложение просит
@@ -141,6 +164,15 @@ public final class SyncService {
         }
         String schema = setting("sync.pg.schema", "").trim();
         try {
+            try (Connection ignored = openPostgres(false)) {
+                // База существует.
+            } catch (SQLException e) {
+                if ("3D000".equals(e.getSQLState())) {
+                    createDatabaseIfMissing();
+                } else {
+                    throw e;
+                }
+            }
             if (!schema.isBlank()) {
                 try (Connection connection = openPostgres(false);
                      Statement statement = connection.createStatement()) {

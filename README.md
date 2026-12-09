@@ -76,10 +76,10 @@ export JAVA_HOME=/usr/lib/jvm/openjdk21
 
 ```bash
 docker compose up -d
-# параметры можно задать в Настройки → Сервер PostgreSQL (admin)
-export ARCHAEO_PG_URL='jdbc:postgresql://localhost:5432/archaeo'
-export ARCHAEO_PG_USER=archaeo
-export ARCHAEO_PG_PASSWORD=archaeo_dev
+# В приложении: Настройки → Сервер PostgreSQL (только admin)
+# хост=localhost, порт=5432, база=archeology_db,
+# схема=archaeo, пользователь=postgres, пароль=2
+# Схема и миграции создаются автоматически после «Проверить связь».
 ./mvnw javafx:run
 ```
 
@@ -141,9 +141,11 @@ export JAVA_HOME=/usr/lib/jvm/openjdk21
 bash installer/build-linux.sh     # app-image + portable tar.gz
 ```
 
-Скрипт создаёт `installer/build/Archaeo` и архив. Windows-заготовка:
-`installer/build-windows.ps1` (EXE/MSI, требует Windows + WiX; на Linux не
-запускалась). Быстрый бэкап: `scripts/backup-sqlite.sh`, `scripts/backup.ps1`.
+Скрипт создаёт `installer/build/Archaeo`, portable tar.gz и использует
+иконку `src/main/resources/images/app-icon.png`. Windows EXE/MSI собираются
+скриптом `installer/build-windows.ps1` на Windows + WiX; GitHub Actions
+workflow `.github/workflows/build-installers.yml` собирает обе платформы.
+Docker-коробка PostgreSQL: `docker compose up -d` (см. `docker/README.md`).
 
 ## Конфигурация
 
