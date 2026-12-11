@@ -209,7 +209,7 @@ public final class ReportsView extends BorderPane {
         FileChooser chooser = new FileChooser();
         chooser.setInitialFileName("report.pdf");
         chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("PDF", "*.pdf"));
-        var file = chooser.showSaveDialog(window());
+        var file = Ui.showSaveDialog(chooser, window());
         if (file == null) {
             return;
         }
@@ -228,7 +228,7 @@ public final class ReportsView extends BorderPane {
         FileChooser chooser = new FileChooser();
         chooser.setInitialFileName("report.csv");
         chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("CSV", "*.csv"));
-        var file = chooser.showSaveDialog(window());
+        var file = Ui.showSaveDialog(chooser, window());
         if (file == null) {
             return;
         }

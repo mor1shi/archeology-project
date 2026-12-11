@@ -3,6 +3,7 @@ package de.archaeo.service;
 import de.archaeo.AppContext;
 import de.archaeo.config.AppConfig;
 import de.archaeo.domain.dto.CrudQuery;
+import de.archaeo.domain.dto.CrudRow;
 import de.archaeo.domain.meta.EntityType;
 import de.archaeo.security.AuthSession;
 import de.archaeo.security.LoginOutcome;
@@ -20,6 +21,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class ImportExportServiceTest {
     @TempDir
@@ -85,7 +87,10 @@ class ImportExportServiceTest {
         service.export(EntityType.MONUMENT, crud.exportRows(EntityType.MONUMENT, CrudQuery.firstPage(), 100),
                 EntityType.MONUMENT.tableFields(), ImportExportService.Format.JSON, jsonOut,
                 StandardCharsets.UTF_8, ',', "Памятники");
-        assertThat(Files.readString(jsonOut)).contains("Ahlhorner Kellersteine");
+        assertThat(Files.readString(jsonOut))
+                .contains("Ahlhorner Kellersteine")
+                .contains("\"version\"")
+                .contains("\"rows\"");
 
         Path xlsxOut = tempDir.resolve("out.xlsx");
         service.export(EntityType.ARTIFACT, crud.exportRows(EntityType.ARTIFACT, CrudQuery.firstPage(), 100),
@@ -149,6 +154,59 @@ class ImportExportServiceTest {
     }
 
     @Test
+    void rejectsFutureJsonFormatVersion() throws Exception {
+        Path json = tempDir.resolve("future.json");
+        Files.writeString(json, "{\"format\":\"archaeo\",\"version\":2,\"rows\":[]}",
+                StandardCharsets.UTF_8);
+        assertThatThrownBy(() -> service.read(json, ImportExportService.Format.JSON,
+                StandardCharsets.UTF_8, ','))
+                .isInstanceOf(java.io.IOException.class)
+                .hasMessageContaining("Неподдерживаемая версия");
+    }
+
+    @Test
+    void readsVersionedJsonMergesOnlyNonEmptyFieldsAndSplitsSqlQuotes() throws Exception {
+        Path json = tempDir.resolve("envelope.json");
+        Files.writeString(json, """
+                {"format":"archaeo","version":1,"entity":"epoch","rows":[
+                  {"name":"Envelope эпоха","year_start":801}
+                ]}
+                """, StandardCharsets.UTF_8);
+        ImportExportService.TableData data = service.read(json,
+                ImportExportService.Format.JSON, StandardCharsets.UTF_8, ',');
+        assertThat(data.rows()).hasSize(1);
+        assertThat(service.importRows(EntityType.EPOCH, data,
+                Map.of("name", "name", "year_start", "year_start"),
+                ImportExportService.DuplicateMode.SKIP, (a, b) -> {
+                }, () -> false).imported()).isEqualTo(1);
+
+        ImportExportService.TableData merge = new ImportExportService.TableData(
+                List.of("name", "year_start"),
+                List.of(Map.of("name", "Envelope эпоха", "year_start", "802")),
+                List.of());
+        assertThat(service.importRows(EntityType.EPOCH, merge,
+                Map.of("name", "name", "year_start", "year_start"),
+                ImportExportService.DuplicateMode.MERGE, (a, b) -> {
+                }, () -> false).imported()).isEqualTo(1);
+        assertThat(epochYear("Envelope эпоха")).isEqualTo("802");
+
+        ImportExportService.TableData mergeBlank = new ImportExportService.TableData(
+                List.of("name", "year_start"),
+                List.of(Map.of("name", "Envelope эпоха", "year_start", "")),
+                List.of());
+        service.importRows(EntityType.EPOCH, mergeBlank,
+                Map.of("name", "name", "year_start", "year_start"),
+                ImportExportService.DuplicateMode.MERGE, (a, b) -> {
+                }, () -> false);
+        assertThat(epochYear("Envelope эпоха")).isEqualTo("802");
+
+        service.importSql("INSERT INTO epoch (name, year_start) VALUES ('SQL; эпоха', 900);");
+        assertThat(crud.list(EntityType.EPOCH,
+                new CrudQuery("SQL; эпоха", Map.of(), false, 0, 20, "name", true)).total())
+                .isEqualTo(1);
+    }
+
+    @Test
     void invalidRequiredValueRollsBackWholeImport() {
         ImportExportService.TableData data = new ImportExportService.TableData(
                 List.of("name", "year_start"),
@@ -180,5 +238,11 @@ class ImportExportServiceTest {
                 EntityType.EPOCH.tableFields(), ImportExportService.Format.CSV, out,
                 StandardCharsets.UTF_8, ',', "test");
         assertThat(Files.readString(out)).contains("'=HYPERLINK");
+    }
+
+    private String epochYear(String name) {
+        CrudRow row = crud.list(EntityType.EPOCH,
+                new CrudQuery(name, Map.of(), false, 0, 20, "name", true)).items().get(0);
+        return String.valueOf(row.get("year_start"));
     }
 }

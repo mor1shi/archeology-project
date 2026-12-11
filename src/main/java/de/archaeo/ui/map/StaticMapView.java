@@ -246,7 +246,7 @@ public final class StaticMapView extends BorderPane {
         javafx.stage.FileChooser chooser = new javafx.stage.FileChooser();
         chooser.setTitle(messages.get("map.exportPng"));
         chooser.getExtensionFilters().add(new javafx.stage.FileChooser.ExtensionFilter("PNG", "*.png"));
-        java.io.File target = chooser.showSaveDialog(getScene() == null ? null : getScene().getWindow());
+        java.io.File target = Ui.showSaveDialog(chooser, getScene() == null ? null : getScene().getWindow());
         if (target == null) {
             return;
         }

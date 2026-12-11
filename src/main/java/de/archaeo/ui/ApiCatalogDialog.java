@@ -71,7 +71,8 @@ public final class ApiCatalogDialog extends Dialog<Void> {
         this.selectedType = initialType;
         setTitle(messages.get("api.title") + " — " + messages.get(initialType == EntityType.ARTIFACT
                 ? "api.type.artifacts" : "api.type.monuments"));
-        getDialogPane().getButtonTypes().add(ButtonType.CLOSE);
+        getDialogPane().getButtonTypes().add(new ButtonType(messages.get("common.close"),
+                javafx.scene.control.ButtonBar.ButtonData.CANCEL_CLOSE));
         setResizable(true);
         getDialogPane().setContent(content());
         getDialogPane().setMinWidth(1000);
@@ -229,7 +230,7 @@ public final class ApiCatalogDialog extends Dialog<Void> {
         task.setOnFailed(event -> {
             busy.setVisible(false);
             status.setText(messages.get("api.error"));
-            Ui.error(getDialogPane().getScene().getWindow(), messages.get("api.error"),
+            Ui.error(getOwner(), messages.get("api.error"),
                     messages.get("api.error.text"), task.getException());
         });
         WORK.submit(task);
@@ -281,7 +282,7 @@ public final class ApiCatalogDialog extends Dialog<Void> {
         task.setOnFailed(event -> {
             importButton.setDisable(false);
             status.setText(Ui.rootMessage(task.getException()));
-            Ui.error(getDialogPane().getScene().getWindow(), messages.get("api.error"),
+            Ui.error(getOwner(), messages.get("api.error"),
                     Ui.rootMessage(task.getException()), task.getException());
         });
         WORK.submit(task);

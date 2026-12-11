@@ -21,13 +21,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 public final class DemoAccountInitializer {
     private static final Logger log = LoggerFactory.getLogger(DemoAccountInitializer.class);
 
-    private static final Map<String, String> OLD_PASSWORDS = Map.of(
-            "admin", "Admin#2026",
-            "manager", "Manager#2026",
-            "operator", "Operator#2026",
-            "guest", "Guest#2026"
-    );
-
     private static final Map<String, String> SEED_UUIDS = Map.of(
             "admin", "e085a119-f89e-51c5-85d4-b60d208d1e1b",
             "manager", "b1ce7b7f-28a2-5c3e-8a1b-078b1dd2cc76",
@@ -75,12 +68,6 @@ public final class DemoAccountInitializer {
                 }
 
                 boolean changed = false;
-                String oldPassword = OLD_PASSWORDS.get(account.login());
-                if (oldPassword != null && passwordHasher.verify(user.getPasswordHash(),
-                        oldPassword.toCharArray())) {
-                    user.setPasswordHash(passwordHasher.hash(account.password().toCharArray()));
-                    changed = true;
-                }
                 if (user.isMustChangePassword()) {
                     user.setMustChangePassword(false);
                     changed = true;

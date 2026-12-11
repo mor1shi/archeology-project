@@ -72,7 +72,9 @@ public final class ImportWizardDialog extends Dialog<ImportExportService.ImportR
         this.type = type;
         this.service = new ImportExportService(context.activeDataSource(), context.activeKind());
         setTitle(messages.get("io.import.title") + " — " + type.title(messages.isRussian()));
-        getDialogPane().getButtonTypes().add(ButtonType.CLOSE);
+        ButtonType close = new ButtonType(messages.get("common.close"),
+                javafx.scene.control.ButtonBar.ButtonData.CANCEL_CLOSE);
+        getDialogPane().getButtonTypes().add(close);
         content.setPadding(new Insets(8));
         content.setPrefWidth(680);
         getDialogPane().setContent(content);
@@ -84,7 +86,7 @@ public final class ImportWizardDialog extends Dialog<ImportExportService.ImportR
         });
         next.setOnAction(event -> next());
         setOnShowing(event -> render());
-        setResultConverter(button -> button == ButtonType.CLOSE ? report : null);
+        setResultConverter(button -> button == close ? report : null);
     }
 
     private void render() {
@@ -120,7 +122,7 @@ public final class ImportWizardDialog extends Dialog<ImportExportService.ImportR
             chooser.getExtensionFilters().addAll(
                     new FileChooser.ExtensionFilter("CSV / Excel / JSON / SQL", "*.csv", "*.xlsx", "*.json", "*.sql"),
                     new FileChooser.ExtensionFilter("*.*", "*.*"));
-            File selected = chooser.showOpenDialog(getDialogPane().getScene().getWindow());
+            File selected = Ui.showOpenDialog(chooser, getOwner());
             if (selected != null) {
                 file = selected.toPath();
                 format = detect(selected.getName());
@@ -157,6 +159,17 @@ public final class ImportWizardDialog extends Dialog<ImportExportService.ImportR
         ComboBox<ImportExportService.DuplicateMode> duplicates = new ComboBox<>();
         duplicates.getItems().addAll(ImportExportService.DuplicateMode.values());
         duplicates.setValue(ImportExportService.DuplicateMode.SKIP);
+        duplicates.setConverter(new javafx.util.StringConverter<>() {
+            @Override
+            public String toString(ImportExportService.DuplicateMode mode) {
+                return mode == null ? "" : messages.get("io.import.mode." + mode.name());
+            }
+
+            @Override
+            public ImportExportService.DuplicateMode fromString(String string) {
+                return null;
+            }
+        });
         content.getChildren().addAll(
                 new Label(messages.get("io.import.encoding")), encoding,
                 new Label(messages.get("io.import.delimiter")), delimiterCombo,
@@ -173,7 +186,7 @@ public final class ImportWizardDialog extends Dialog<ImportExportService.ImportR
 
     private void loadFile(ImportExportService.DuplicateMode duplicateMode) {
         if (file == null) {
-            Ui.warning(getDialogPane().getScene().getWindow(), messages.get("io.import.title"),
+            Ui.warning(getOwner(), messages.get("io.import.title"),
                     messages.get("io.import.noFile"));
             return;
         }
@@ -192,7 +205,7 @@ public final class ImportWizardDialog extends Dialog<ImportExportService.ImportR
         });
         task.setOnFailed(event -> {
             next.setDisable(false);
-            Ui.error(getDialogPane().getScene().getWindow(), messages.get("io.import.title"),
+            Ui.error(getOwner(), messages.get("io.import.title"),
                     messages.get("io.import.readError"), task.getException());
         });
         WORK.submit(task);
@@ -281,7 +294,7 @@ public final class ImportWizardDialog extends Dialog<ImportExportService.ImportR
     private void runImport() {
         if (format == ImportExportService.Format.SQL) {
             if (!"admin".equals(session.roleCode())) {
-                Ui.error(getDialogPane().getScene().getWindow(), messages.get("io.import.title"),
+                Ui.error(getOwner(), messages.get("io.import.title"),
                         messages.get("io.import.sqlAdmin"), null);
                 step = 0;
                 render();
@@ -298,7 +311,7 @@ public final class ImportWizardDialog extends Dialog<ImportExportService.ImportR
                 report = new ImportExportService.ImportReport(1, 1, 0, List.of(), false);
                 setResult(report);
                 close();
-                Ui.success(getDialogPane().getScene().getWindow(), messages.get("io.import.done"), "");
+                Ui.success(getOwner(), messages.get("io.import.done"), "");
             });
             task.setOnFailed(event -> showFailure(task.getException()));
             WORK.submit(task);
@@ -330,9 +343,9 @@ public final class ImportWizardDialog extends Dialog<ImportExportService.ImportR
             String text = messages.format("io.import.result", report.imported(), report.skipped(),
                     report.errors().size());
             if (report.errors().isEmpty()) {
-                Ui.success(getDialogPane().getScene().getWindow(), messages.get("io.import.done"), text);
+                Ui.success(getOwner(), messages.get("io.import.done"), text);
             } else {
-                Ui.warning(getDialogPane().getScene().getWindow(), messages.get("io.import.done"), text
+                Ui.warning(getOwner(), messages.get("io.import.done"), text
                         + "\n" + report.errors().get(0).message());
             }
         });
@@ -341,7 +354,7 @@ public final class ImportWizardDialog extends Dialog<ImportExportService.ImportR
     }
 
     private void showFailure(Throwable error) {
-        Ui.error(getDialogPane().getScene().getWindow(), messages.get("io.import.title"),
+        Ui.error(getOwner(), messages.get("io.import.title"),
                 messages.get("io.import.failed"), error);
         step = 0;
         render();
@@ -350,7 +363,7 @@ public final class ImportWizardDialog extends Dialog<ImportExportService.ImportR
     private void next() {
         if (step == 0) {
             if (file == null) {
-                Ui.warning(getDialogPane().getScene().getWindow(), messages.get("io.import.title"),
+                Ui.warning(getOwner(), messages.get("io.import.title"),
                         messages.get("io.import.noFile"));
                 return;
             }

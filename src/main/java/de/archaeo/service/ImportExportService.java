@@ -13,6 +13,7 @@ import com.lowagie.text.pdf.PdfPCell;
 import com.lowagie.text.pdf.PdfPTable;
 import com.lowagie.text.pdf.PdfWriter;
 import de.archaeo.db.DatabaseKind;
+import de.archaeo.db.SqlScript;
 import de.archaeo.domain.dto.CrudRow;
 import de.archaeo.domain.meta.EntityType;
 import de.archaeo.domain.meta.FieldDef;
@@ -152,7 +153,20 @@ public final class ImportExportService {
     private TableData readJson(Path file, Charset charset) throws IOException {
         String text = Files.readString(file, charset);
         try {
-            List<Map<String, Object>> raw = JSON.readValue(text, new TypeReference<>() {
+            com.fasterxml.jackson.databind.JsonNode root = JSON.readTree(text);
+            com.fasterxml.jackson.databind.JsonNode rowsNode;
+            if (root.isArray()) {
+                rowsNode = root;
+            } else if (root.isObject() && root.path("rows").isArray()) {
+                int version = root.path("version").asInt(1);
+                if (version > 1) {
+                    throw new IOException("Неподдерживаемая версия формата: " + version);
+                }
+                rowsNode = root.path("rows");
+            } else {
+                throw new IOException("Ожидается массив объектов или объект с полем rows");
+            }
+            List<Map<String, Object>> raw = JSON.convertValue(rowsNode, new TypeReference<>() {
             });
             Set<String> headerSet = new LinkedHashSet<>();
             for (Map<String, Object> row : raw) {
@@ -169,6 +183,8 @@ public final class ImportExportService {
                 rows.add(values);
             }
             return new TableData(headers, rows, List.of());
+        } catch (IOException e) {
+            throw e;
         } catch (Exception e) {
             throw new IOException("JSON должен быть массивом объектов", e);
         }
@@ -268,8 +284,10 @@ public final class ImportExportService {
                                 skipped++;
                                 continue;
                             }
-                            if (duplicateMode == DuplicateMode.UPDATE) {
-                                updateExisting(connection, type, existing, values, targetColumns);
+                            if (duplicateMode == DuplicateMode.UPDATE
+                                    || duplicateMode == DuplicateMode.MERGE) {
+                                updateExisting(connection, type, existing, values, targetColumns,
+                                        duplicateMode == DuplicateMode.MERGE);
                                 imported++;
                                 continue;
                             }
@@ -287,7 +305,8 @@ public final class ImportExportService {
                                 || message.toLowerCase(Locale.ROOT).contains("duplicate");
                         if (duplicate && duplicateMode == DuplicateMode.SKIP) {
                             skipped++;
-                        } else if (duplicate && duplicateMode == DuplicateMode.UPDATE) {
+                        } else if (duplicate && (duplicateMode == DuplicateMode.UPDATE
+                                || duplicateMode == DuplicateMode.MERGE)) {
                             errors.add(new RowError(rowIndex + 2, "",
                                     "Не удалось определить дубль для обновления: " + message));
                         } else {
@@ -367,10 +386,15 @@ public final class ImportExportService {
     }
 
     private void updateExisting(Connection connection, EntityType type, Object id,
-                                Map<String, Object> values, List<String> mappedColumns) throws SQLException {
+                                Map<String, Object> values, List<String> mappedColumns,
+                                boolean mergeOnlyNonEmpty) throws SQLException {
         List<String> columns = new ArrayList<>();
         for (String column : mappedColumns) {
             if (values.containsKey(column)) {
+                Object value = values.get(column);
+                if (mergeOnlyNonEmpty && (value == null || String.valueOf(value).isBlank())) {
+                    continue;
+                }
                 columns.add(column);
             }
         }
@@ -473,7 +497,7 @@ public final class ImportExportService {
         try (Connection connection = dataSource.getConnection()) {
             connection.setAutoCommit(false);
             try (Statement statement = connection.createStatement()) {
-                for (String part : sql.split(";")) {
+                for (String part : SqlScript.split(sql)) {
                     if (!part.isBlank() && !part.trim().startsWith("--")) {
                         statement.execute(part);
                     }
@@ -495,7 +519,7 @@ public final class ImportExportService {
         switch (format) {
             case CSV -> exportCsv(rows, columns, target, charset, delimiter);
             case XLSX -> exportXlsx(rows, columns, target);
-            case JSON -> exportJson(rows, columns, target, charset);
+            case JSON -> exportJson(type, rows, columns, target, charset);
             case PDF -> exportPdf(rows, columns, target, title);
             case SQL -> throw new IOException("SQL используется только для импорта");
         }
@@ -539,7 +563,7 @@ public final class ImportExportService {
         }
     }
 
-    private void exportJson(List<CrudRow> rows, List<FieldDef> columns, Path target, Charset charset)
+    private void exportJson(EntityType type, List<CrudRow> rows, List<FieldDef> columns, Path target, Charset charset)
             throws IOException {
         List<Map<String, Object>> result = new ArrayList<>();
         for (CrudRow row : rows) {
@@ -549,22 +573,25 @@ public final class ImportExportService {
             }
             result.add(item);
         }
-        Files.writeString(target, JSON.writerWithDefaultPrettyPrinter().writeValueAsString(result), charset);
+        com.fasterxml.jackson.databind.node.ObjectNode envelope = JSON.createObjectNode();
+        envelope.put("format", "archaeo");
+        envelope.put("version", 1);
+        envelope.put("entity", type.table());
+        envelope.put("exportedAt", java.time.Instant.now().toString());
+        envelope.set("rows", JSON.valueToTree(result));
+        Files.writeString(target, JSON.writerWithDefaultPrettyPrinter().writeValueAsString(envelope), charset);
     }
 
     private void exportPdf(List<CrudRow> rows, List<FieldDef> columns, Path target, String title)
             throws IOException {
+        if (target.toAbsolutePath().getParent() != null) {
+            Files.createDirectories(target.toAbsolutePath().getParent());
+        }
         Document document = new Document(PageSize.A4.rotate(), 28, 28, 30, 30);
         try {
             PdfWriter.getInstance(document, Files.newOutputStream(target));
             document.open();
-            BaseFont baseFont;
-            try {
-                baseFont = BaseFont.createFont("/usr/share/fonts/TTF/DejaVuSans.ttf",
-                        BaseFont.IDENTITY_H, BaseFont.EMBEDDED);
-            } catch (Exception e) {
-                baseFont = BaseFont.createFont(BaseFont.HELVETICA, BaseFont.WINANSI, BaseFont.NOT_EMBEDDED);
-            }
+            BaseFont baseFont = pdfFont();
             Font heading = new Font(baseFont, 18, Font.BOLD);
             Font header = new Font(baseFont, 9, Font.BOLD);
             Font cell = new Font(baseFont, 8);
@@ -590,6 +617,23 @@ public final class ImportExportService {
         }
     }
 
+    private static BaseFont pdfFont() throws IOException {
+        try (InputStream in = ImportExportService.class.getResourceAsStream("/fonts/DejaVuSans.ttf")) {
+            if (in != null) {
+                return BaseFont.createFont("DejaVuSans.ttf", BaseFont.IDENTITY_H,
+                        BaseFont.EMBEDDED, true, in.readAllBytes(), null);
+            }
+        }
+        for (String path : new String[]{"/usr/share/fonts/TTF/DejaVuSans.ttf",
+                "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+                "C:\\Windows\\Fonts\\arial.ttf"}) {
+            if (Files.isRegularFile(Path.of(path))) {
+                return BaseFont.createFont(path, BaseFont.IDENTITY_H, BaseFont.EMBEDDED);
+            }
+        }
+        return BaseFont.createFont(BaseFont.HELVETICA, BaseFont.WINANSI, BaseFont.NOT_EMBEDDED);
+    }
+
     private static String safeCsv(String value) {
         if (value == null) {
             return "";
@@ -603,7 +647,7 @@ public final class ImportExportService {
 
     public enum Format {CSV, XLSX, JSON, PDF, SQL}
 
-    public enum DuplicateMode {SKIP, ERROR, UPDATE}
+    public enum DuplicateMode {SKIP, ERROR, UPDATE, MERGE}
 
     public record TableData(List<String> headers, List<Map<String, String>> rows, List<RowError> errors) {
     }

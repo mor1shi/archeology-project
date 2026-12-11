@@ -331,7 +331,7 @@ public final class MonumentsView extends BorderPane {
         });
         task.setOnFailed(event -> {
             busy.setVisible(false);
-            Ui.error(window(), messages.get("cards.error"), messages.get("cards.error.text"),
+            Ui.nonCritical(window(), messages.get("cards.error"), messages.get("cards.error.text"),
                     task.getException());
         });
         DB.submit(task);
@@ -384,13 +384,10 @@ public final class MonumentsView extends BorderPane {
 
         StackPane preview = new StackPane();
         preview.getStyleClass().add("monument-preview");
-        preview.setMinSize(300, 185);
-        preview.setPrefSize(300, 185);
-        preview.setMaxSize(300, 185);
-        javafx.scene.shape.Rectangle clip = new javafx.scene.shape.Rectangle(300, 185);
-        clip.setArcWidth(12);
-        clip.setArcHeight(12);
-        preview.setClip(clip);
+        preview.setMinSize(296, 210);
+        preview.setPrefSize(296, 210);
+        preview.setMaxSize(296, 210);
+        Ui.clipTopRounded(preview, 20);
         long id = ((Number) row.get("monument_id")).longValue();
         String localCover = covers.get(id);
         String imageUrl = localCover != null && !localCover.isBlank()
@@ -403,7 +400,7 @@ public final class MonumentsView extends BorderPane {
                 preview.getChildren().remove(fallback);
                 ImageView view = new ImageView(image);
                 view.setSmooth(true);
-                ImageFit.cover(view, image, 300, 185);
+                ImageFit.cover(view, image, 296, 210);
                 preview.getChildren().add(0, view);
             }, error -> log.warn("Не удалось загрузить изображение {}: {}", imageUrl, error.getMessage()));
         } else {

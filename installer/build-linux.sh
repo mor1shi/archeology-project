@@ -24,7 +24,7 @@ rm -rf installer/build/Archaeo
   --main-jar archaeo.jar \
   --main-class de.archaeo.App \
   --name Archaeo \
-  --app-version 1.3.0 \
+  --app-version 1.4.0 \
   --icon src/main/resources/images/app-icon.png \
   --dest installer/build \
   --runtime-image "$JAVA_HOME" \
@@ -42,7 +42,7 @@ if command -v fakeroot >/dev/null 2>&1; then
     --main-jar archaeo.jar \
     --main-class de.archaeo.App \
     --name Archaeo \
-    --app-version 1.3.0 \
+    --app-version 1.4.0 \
     --dest installer/build \
     --runtime-image "$JAVA_HOME" \
     --icon src/main/resources/images/app-icon.png \

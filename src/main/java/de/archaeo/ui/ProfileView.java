@@ -20,7 +20,6 @@ import javafx.scene.control.TabPane;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
-import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.GridPane;
@@ -35,7 +34,6 @@ import org.kordamp.ikonli.fontawesome5.FontAwesomeSolid;
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -65,6 +63,7 @@ public final class ProfileView extends BorderPane {
     private final TextArea about = new TextArea();
     private final StackPane avatar = new StackPane();
     private String avatarPath;
+    private int avatarGeneration;
 
     public ProfileView(AppContext context, AuthSession session, Messages messages,
                        Consumer<AuthSession> sessionChanged) {
@@ -134,25 +133,31 @@ public final class ProfileView extends BorderPane {
     }
 
     private void renderAvatar() {
-        avatar.getChildren().clear();
-        if (avatarPath != null && !avatarPath.isBlank()) {
-            try {
-                Image image = new Image(Path.of(avatarPath).toUri().toString(), false);
+        int generation = ++avatarGeneration;
+        Label initials = new Label(session.initials());
+        initials.getStyleClass().add("profile-avatar-initials");
+        avatar.getChildren().setAll(initials);
+        if (avatarPath == null || avatarPath.isBlank()) {
+            return;
+        }
+        try {
+            ImageLoader.loadFile(Path.of(avatarPath), image -> {
+                if (generation != avatarGeneration) {
+                    return;
+                }
                 ImageView view = new ImageView(image);
                 ImageFit.cover(view, image, 92, 92);
                 Rectangle clip = new Rectangle(92, 92);
                 clip.setArcWidth(24);
                 clip.setArcHeight(24);
                 view.setClip(clip);
-                avatar.getChildren().add(view);
-                return;
-            } catch (RuntimeException ignored) {
-                // Ниже используется запасной вариант с инициалами.
-            }
+                avatar.getChildren().setAll(view);
+            }, error -> {
+                // Инициалы остаются как fallback.
+            });
+        } catch (RuntimeException ignored) {
+            // Некорректный путь: остаются инициалы.
         }
-        Label initials = new Label(session.initials());
-        initials.getStyleClass().add("profile-avatar-initials");
-        avatar.getChildren().add(initials);
     }
 
     private Node buildTabs(ProfileData data) {
@@ -357,7 +362,7 @@ public final class ProfileView extends BorderPane {
         FileChooser chooser = new FileChooser();
         chooser.setTitle(messages.get("profile.avatar"));
         chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("PNG/JPG", "*.png", "*.jpg", "*.jpeg"));
-        File file = chooser.showOpenDialog(window());
+        File file = Ui.showOpenDialog(chooser, window());
         if (file == null) {
             return;
         }
@@ -366,12 +371,23 @@ public final class ProfileView extends BorderPane {
             Files.createDirectories(dir);
             String extension = file.getName().contains(".")
                     ? file.getName().substring(file.getName().lastIndexOf('.')) : ".png";
-            Path target = dir.resolve("user-" + session.userId() + extension);
-            Files.copy(file.toPath(), target, StandardCopyOption.REPLACE_EXISTING);
+            byte[] bytes = Files.readAllBytes(file.toPath());
+            if (bytes.length > 10 * 1024 * 1024) {
+                throw new IllegalArgumentException("Аватар не должен быть больше 10 МБ");
+            }
+            javafx.scene.image.Image check = new javafx.scene.image.Image(
+                    new java.io.ByteArrayInputStream(bytes));
+            if (check.isError()) {
+                throw new IllegalArgumentException("Файл не является изображением PNG/JPG");
+            }
+            Path target = dir.resolve("user-" + session.userId() + extension.toLowerCase(java.util.Locale.ROOT));
+            Files.write(target, bytes, java.nio.file.StandardOpenOption.CREATE,
+                    java.nio.file.StandardOpenOption.TRUNCATE_EXISTING);
             avatarPath = target.toString();
             renderAvatar();
         } catch (Exception e) {
-            Ui.error(window(), messages.get("profile.error"), messages.get("profile.avatar.error"), e);
+            Ui.error(window(), messages.get("profile.error"),
+                    messages.get("profile.avatar.error") + ": " + e.getMessage(), e);
         }
     }
 

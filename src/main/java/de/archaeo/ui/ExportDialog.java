@@ -23,6 +23,7 @@ import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
 import javafx.stage.FileChooser;
+import javafx.stage.Window;
 
 import java.io.File;
 import java.nio.charset.StandardCharsets;
@@ -69,7 +70,11 @@ public final class ExportDialog extends Dialog<Void> {
                 context.auditService(), session, context.syncService(session));
         this.service = new ImportExportService(context.activeDataSource(), context.activeKind());
         setTitle(messages.get("io.export.title"));
-        getDialogPane().getButtonTypes().addAll(ButtonType.CANCEL, ButtonType.OK);
+        ButtonType cancel = new ButtonType(messages.get("common.cancel"),
+                javafx.scene.control.ButtonBar.ButtonData.CANCEL_CLOSE);
+        ButtonType ok = new ButtonType(messages.get("common.ok"),
+                javafx.scene.control.ButtonBar.ButtonData.OK_DONE);
+        getDialogPane().getButtonTypes().addAll(cancel, ok);
         VBox content = new VBox(10);
         content.setPadding(new Insets(8));
         content.setPrefWidth(620);
@@ -89,7 +94,9 @@ public final class ExportDialog extends Dialog<Void> {
         Button choose = Ui.button(messages.get("io.chooseTarget"),
                 org.kordamp.ikonli.fontawesome5.FontAwesomeSolid.FOLDER_OPEN, "secondary-button");
         choose.setOnAction(event -> chooseTarget());
-        Label count = new Label(messages.format("io.export.rows", selectedRows == null ? 0 : selectedRows.size()));
+        Label count = new Label(selectedRows.isEmpty()
+                ? messages.get("io.export.allRows")
+                : messages.format("io.export.rows", selectedRows.size()));
         count.getStyleClass().add("muted");
         content.getChildren().addAll(
                 new Label(messages.get("io.export.format")), format,
@@ -99,13 +106,14 @@ public final class ExportDialog extends Dialog<Void> {
                 new HBox(10, choose, targetLabel),
                 count, status, progress);
         getDialogPane().setContent(content);
-        setResultConverter(button -> button == ButtonType.OK ? runExport() : null);
+        setResultConverter(button -> button == ok ? runExport() : null);
     }
 
     private Void runExport() {
+        Window owner = getDialogPane().getScene() == null
+                ? getOwner() : getDialogPane().getScene().getWindow();
         if (target == null) {
-            Ui.warning(getDialogPane().getScene().getWindow(), messages.get("io.export.title"),
-                    messages.get("io.export.noTarget"));
+            Ui.warning(owner, messages.get("io.export.title"), messages.get("io.export.noTarget"));
             return null;
         }
         List<FieldDef> selectedColumns = new ArrayList<>();
@@ -115,10 +123,15 @@ public final class ExportDialog extends Dialog<Void> {
             }
         }
         if (selectedColumns.isEmpty()) {
-            Ui.warning(getDialogPane().getScene().getWindow(), messages.get("io.export.title"),
-                    messages.get("io.export.noColumns"));
+            Ui.warning(owner, messages.get("io.export.title"), messages.get("io.export.noColumns"));
             return null;
         }
+        final Path exportTarget = target;
+        final ImportExportService.Format exportFormat = format.getValue();
+        final java.nio.charset.Charset exportCharset = java.nio.charset.Charset.forName(encoding.getValue());
+        final char exportDelimiter = delimiter.getValue().equals("TAB")
+                ? '\t' : delimiter.getValue().charAt(0);
+        final List<FieldDef> columns = List.copyOf(selectedColumns);
         status.setText(messages.get("io.export.running"));
         Task<Void> task = new Task<>() {
             @Override
@@ -126,18 +139,14 @@ public final class ExportDialog extends Dialog<Void> {
                 List<CrudRow> rows = selectedRows.isEmpty()
                         ? crud.exportRows(type, CrudQuery.firstPage(), 100_000)
                         : selectedRows;
-                service.export(type, rows, selectedColumns, format.getValue(), target,
-                        java.nio.charset.Charset.forName(encoding.getValue()),
-                        delimiter.getValue().equals("TAB") ? '\t' : delimiter.getValue().charAt(0),
-                        type.title(messages.isRussian()));
+                service.export(type, rows, columns, exportFormat, exportTarget,
+                        exportCharset, exportDelimiter, type.title(messages.isRussian()));
                 return null;
             }
         };
-        task.setOnSucceeded(event -> {
-            Ui.success(getDialogPane().getScene().getWindow(), messages.get("io.export.done"),
-                    target.toString());
-        });
-        task.setOnFailed(event -> Ui.error(getDialogPane().getScene().getWindow(),
+        task.setOnSucceeded(event -> Ui.success(owner, messages.get("io.export.done"),
+                exportTarget.toString()));
+        task.setOnFailed(event -> Ui.error(owner,
                 messages.get("io.export.title"), messages.get("io.export.failed"), task.getException()));
         WORK.submit(task);
         return null;
@@ -154,7 +163,7 @@ public final class ExportDialog extends Dialog<Void> {
         };
         chooser.setInitialFileName(type.table() + extension);
         chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("*" + extension, "*" + extension));
-        File file = chooser.showSaveDialog(getDialogPane().getScene().getWindow());
+        File file = Ui.showSaveDialog(chooser, getOwner());
         if (file != null) {
             target = file.toPath();
             targetLabel.setText(target.toString());

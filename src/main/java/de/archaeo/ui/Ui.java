@@ -1,6 +1,8 @@
 package de.archaeo.ui;
 
 import de.archaeo.domain.dto.Option;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import de.archaeo.i18n.Messages;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
@@ -18,6 +20,7 @@ import javafx.util.Duration;
 import javafx.stage.Popup;
 import javafx.stage.Screen;
 import javafx.stage.Window;
+import javafx.stage.FileChooser;
 import org.kordamp.ikonli.fontawesome5.FontAwesomeSolid;
 import org.kordamp.ikonli.javafx.FontIcon;
 
@@ -27,6 +30,7 @@ import java.util.Optional;
 
 /** Небольшие общие элементы JavaFX, чтобы экраны выглядели одинаково. */
 public final class Ui {
+    private static final Logger log = LoggerFactory.getLogger(Ui.class);
     private static final java.util.List<Popup> ACTIVE_TOASTS = new java.util.ArrayList<>();
 
     private Ui() {
@@ -59,57 +63,38 @@ public final class Ui {
         return label;
     }
 
-    /** Привязывает диалог к окну и не даёт KDE/JavaFX сжать развёрнутое окно. */
+    /** Привязывает диалог к окну как отдельное модальное окно. */
     public static void initOwner(javafx.scene.control.Dialog<?> dialog, Window owner) {
         dialog.initOwner(owner);
-        if (!(owner instanceof javafx.stage.Stage stage)) {
-            return;
+        if (owner != null) {
+            dialog.initModality(javafx.stage.Modality.WINDOW_MODAL);
         }
-        double width = stage.getWidth();
-        double height = stage.getHeight();
-        boolean maximized = stage.isMaximized();
-        boolean fullScreen = stage.isFullScreen();
-        boolean[] restoring = {false};
-        Runnable restore = () -> {
-            if (restoring[0]) {
-                return;
-            }
-            restoring[0] = true;
-            try {
-                if (fullScreen) {
-                    stage.setFullScreen(true);
-                } else {
-                    if (maximized) {
-                        stage.setMaximized(false);
-                    }
-                    stage.setWidth(width);
-                    stage.setHeight(height);
-                }
-            } finally {
-                javafx.application.Platform.runLater(() -> restoring[0] = false);
-            }
-        };
-        javafx.beans.value.ChangeListener<Number> sizeGuard = (observable, oldValue, newValue) -> {
-            if (dialog.isShowing() && !restoring[0]
-                    && (Math.abs(stage.getWidth() - width) > 2
-                    || Math.abs(stage.getHeight() - height) > 2)) {
-                restore.run();
-            }
-        };
-        dialog.setOnShown(event -> {
-            restore.run();
-            stage.widthProperty().addListener(sizeGuard);
-            stage.heightProperty().addListener(sizeGuard);
-            javafx.animation.PauseTransition delay =
-                    new javafx.animation.PauseTransition(javafx.util.Duration.millis(120));
-            delay.setOnFinished(finished -> restore.run());
-            delay.play();
-        });
-        dialog.setOnHidden(event -> {
-            stage.widthProperty().removeListener(sizeGuard);
-            stage.heightProperty().removeListener(sizeGuard);
-            restore.run();
-        });
+    }
+
+    /** Обрезает узел по скруглённым только верхним углам. */
+    public static void clipTopRounded(Region node, double radius) {
+        javafx.scene.shape.MoveTo move = new javafx.scene.shape.MoveTo(0, radius);
+        javafx.scene.shape.QuadCurveTo topLeft =
+                new javafx.scene.shape.QuadCurveTo(0, 0, radius, 0);
+        javafx.scene.shape.LineTo topRightStart = new javafx.scene.shape.LineTo();
+        topRightStart.xProperty().bind(node.widthProperty().subtract(radius));
+        topRightStart.yProperty().set(0);
+        javafx.scene.shape.QuadCurveTo topRight = new javafx.scene.shape.QuadCurveTo();
+        topRight.controlXProperty().bind(node.widthProperty());
+        topRight.controlYProperty().set(0);
+        topRight.xProperty().bind(node.widthProperty());
+        topRight.yProperty().set(radius);
+        javafx.scene.shape.LineTo bottomRight = new javafx.scene.shape.LineTo();
+        bottomRight.xProperty().bind(node.widthProperty());
+        bottomRight.yProperty().bind(node.heightProperty());
+        javafx.scene.shape.LineTo bottomLeft = new javafx.scene.shape.LineTo();
+        bottomLeft.xProperty().set(0);
+        bottomLeft.yProperty().bind(node.heightProperty());
+        javafx.scene.shape.Path path = new javafx.scene.shape.Path(
+                move, topLeft, topRightStart, topRight, bottomRight, bottomLeft,
+                new javafx.scene.shape.ClosePath());
+        path.setFill(javafx.scene.paint.Color.BLACK);
+        node.setClip(path);
     }
 
     public static void filterPrompt(javafx.scene.control.ComboBox<Option> combo, String prompt) {
@@ -221,26 +206,119 @@ public final class Ui {
         initOwner(dialog, owner);
         dialog.setTitle(messages.get("photo.preview"));
         dialog.getDialogPane().setContent(pane);
-        dialog.getDialogPane().getButtonTypes().add(javafx.scene.control.ButtonType.CLOSE);
+        dialog.getDialogPane().getButtonTypes().add(new ButtonType(messages.get("common.close"),
+                javafx.scene.control.ButtonBar.ButtonData.CANCEL_CLOSE));
         dialog.showAndWait();
     }
 
+    /** Показывает файловый диалог, не сжимая окно-владелец. */
+    public static java.io.File showOpenDialog(FileChooser chooser, Window owner) {
+        return withWindowGuard(owner, () -> chooser.showOpenDialog(null));
+    }
+
+    public static java.io.File showSaveDialog(FileChooser chooser, Window owner) {
+        return withWindowGuard(owner, () -> chooser.showSaveDialog(null));
+    }
+
+    public static java.util.List<java.io.File> showOpenMultipleDialog(FileChooser chooser, Window owner) {
+        return withWindowGuard(owner, () -> chooser.showOpenMultipleDialog(null));
+    }
+
+    private static <T> T withWindowGuard(Window owner, java.util.function.Supplier<T> action) {
+        if (!(owner instanceof javafx.stage.Stage stage)) {
+            return action.get();
+        }
+        double width = stage.getWidth();
+        double height = stage.getHeight();
+        boolean maximized = stage.isMaximized();
+        boolean fullScreen = stage.isFullScreen();
+        try {
+            return action.get();
+        } finally {
+            if (fullScreen) {
+                stage.setFullScreen(true);
+            } else if (maximized) {
+                stage.setMaximized(true);
+            } else {
+                stage.setWidth(width);
+                stage.setHeight(height);
+            }
+        }
+    }
+
+    /** Некритичная ошибка: запись в лог + toast, без модального окна. */
+    public static void nonCritical(Window owner, String title, String text, Throwable error) {
+        log.warn("{}: {}", title, error == null ? text : rootMessage(error), error);
+        warning(owner, title, text == null ? "" : text);
+    }
+
+    public static void openLog() {
+        try {
+            String dir = System.getProperty("archaeo.logs.dir");
+            java.nio.file.Path logFile = java.nio.file.Path.of(dir == null || dir.isBlank()
+                    ? System.getProperty("user.home") + "/.archaeo/logs" : dir, "archaeo.log");
+            if (!java.nio.file.Files.exists(logFile)) {
+                logFile = java.nio.file.Path.of(System.getProperty("user.home"),
+                        ".archaeo", "logs", "archaeo.log");
+            }
+            if (java.awt.Desktop.isDesktopSupported()
+                    && java.awt.Desktop.getDesktop().isSupported(java.awt.Desktop.Action.OPEN)) {
+                java.awt.Desktop.getDesktop().open(logFile.toFile());
+            }
+        } catch (Exception e) {
+            log.warn("Не удалось открыть лог: {}", e.getMessage());
+        }
+    }
+
     public static void error(Window owner, String title, String text, Throwable error) {
+        log.error("{}: {}", title, text, error);
         Alert alert = new Alert(Alert.AlertType.ERROR);
         initOwner(alert, owner);
         styleDialog(alert, owner);
         alert.setTitle(title);
         alert.setHeaderText(title);
         alert.setContentText(text + (error == null ? "" : "\n\n" + rootMessage(error)));
-        if (error != null) {
-            TextArea details = new TextArea(stackTrace(error));
-            details.setEditable(false);
-            details.setWrapText(false);
-            details.setMaxWidth(Double.MAX_VALUE);
-            details.setMaxHeight(260);
-            alert.getDialogPane().setExpandableContent(details);
+        boolean russian = java.util.Locale.getDefault().getLanguage().startsWith("ru");
+        javafx.scene.control.ButtonType openLog = new javafx.scene.control.ButtonType(
+                russian ? "Показать лог" : "Show log",
+                javafx.scene.control.ButtonBar.ButtonData.LEFT);
+        alert.getButtonTypes().add(openLog);
+        javafx.scene.control.ButtonType detailsButton = null;
+        String trace = error == null ? null : stackTrace(error);
+        if (trace != null) {
+            detailsButton = new javafx.scene.control.ButtonType(
+                    russian ? "Подробности" : "Details",
+                    javafx.scene.control.ButtonBar.ButtonData.LEFT);
+            alert.getButtonTypes().add(detailsButton);
         }
-        alert.showAndWait();
+        final javafx.scene.control.ButtonType detailsRef = detailsButton;
+        alert.showAndWait().ifPresent(button -> {
+            if (button == openLog) {
+                openLog();
+            } else if (button == detailsRef) {
+                showDetails(owner, title, trace);
+            }
+        });
+    }
+
+    private static void showDetails(Window owner, String title, String text) {
+        javafx.scene.control.Dialog<Void> dialog = new javafx.scene.control.Dialog<>();
+        initOwner(dialog, owner);
+        dialog.setTitle(title);
+        TextArea area = new TextArea(text);
+        area.setEditable(false);
+        area.setWrapText(false);
+        area.setPrefWidth(760);
+        area.setPrefHeight(420);
+        dialog.getDialogPane().setContent(area);
+        String closeText = java.util.Locale.getDefault().getLanguage().startsWith("ru")
+                ? "Закрыть" : "Close";
+        dialog.getDialogPane().getButtonTypes().add(new javafx.scene.control.ButtonType(
+                closeText, javafx.scene.control.ButtonBar.ButtonData.CANCEL_CLOSE));
+        if (owner != null && owner.getScene() != null) {
+            dialog.getDialogPane().getStylesheets().addAll(owner.getScene().getStylesheets());
+        }
+        dialog.showAndWait();
     }
 
     private static void styleDialog(Alert alert, Window owner) {
@@ -257,8 +335,13 @@ public final class Ui {
         alert.setTitle(title);
         alert.setHeaderText(title);
         alert.setContentText(text);
+        ButtonType ok = new ButtonType(messages.get("common.ok"),
+                javafx.scene.control.ButtonBar.ButtonData.OK_DONE);
+        ButtonType cancel = new ButtonType(messages.get("common.cancel"),
+                javafx.scene.control.ButtonBar.ButtonData.CANCEL_CLOSE);
+        alert.getButtonTypes().setAll(cancel, ok);
         Optional<ButtonType> result = alert.showAndWait();
-        return result.isPresent() && result.get() == ButtonType.OK;
+        return result.isPresent() && result.get() == ok;
     }
 
     public static String rootMessage(Throwable error) {

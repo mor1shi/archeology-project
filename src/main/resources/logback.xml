@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <configuration>
-    <conversionRule conversionWord="maskedMsg" converterClass="de.archaeo.util.MaskingMessageConverter"/>
+    <conversionRule conversionWord="maskedMsg" class="de.archaeo.util.MaskingMessageConverter"/>
     <property name="LOG_DIR" value="${archaeo.logs.dir:-${user.home}/.archaeo/logs}"/>
 
     <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">

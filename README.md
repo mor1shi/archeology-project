@@ -12,17 +12,17 @@ Flyway, регистрация, фотографии, статичная кар�
 
 ## Статус
 
-Версия 1.3.0: offline-first SQLite, регистрация, реальные данные Wikidata,
+Версия 1.4.0: offline-first SQLite, регистрация, реальные данные Wikidata,
 фотографии, статичная карта
 без WebView и сетевых тайлов, фоновая синхронизация PostgreSQL, универсальный
 CRUD, карточки и поиск, профиль/настройки, интеграции Wikidata/OSM/музей
 с кешем, импорт/экспорт, машина состояний раскопов, отчёты, админ-панель,
-резервные копии, 63 теста и jpackage app-image.
+резервные копии, кэш изображений, стабильные аватары, версионируемый JSON-экспорт,
+режим импорта MERGE, 65 тестов и jpackage app-image для Linux/Windows.
 
-Полный отчёт: [`docs/REPORT.md`](docs/REPORT.md). Чек-лист SRS:
-[`docs/SRS-CHECKLIST.md`](docs/SRS-CHECKLIST.md). Ограничения честно перечислены
-в конце отчёта (Windows EXE/MSI, SystemTray, auto-update install, TestFX,
-SQLCipher и др.).
+Полный отчёт и чек-лист SRS ведутся отдельно и в репозиторий не входят.
+Ограничения перечислены в отчёте (Windows EXE/MSI, SystemTray, auto-update
+install, TestFX, SQLCipher и др.).
 
 ### Демонстрационные учётные записи
 
@@ -40,6 +40,105 @@ SQLCipher и др.).
 входа и изменения данных пишутся в аудит. Самостоятельная регистрация создаёт
 роль `guest` по умолчанию; настройки и одобрение — в админке.
 
+## Интерфейс
+
+| Вход | Каталог памятников |
+|---|---|
+| <img src="assets/readme/01-login.png" width="430"> | <img src="assets/readme/02-monuments.png" width="430"> |
+| Авторизация, RU/EN, светлая/тёмная темы, регистрация | Поиск, фильтры, карточки, пагинация, бейджи SQLite/PostgreSQL |
+
+| Карточка памятника | Артефакты |
+|---|---|
+| <img src="assets/readme/12-monument-detail.png" width="430"> | <img src="assets/readme/03-artifacts.png" width="430"> |
+| Описание, раскопы, артефакты, карта, фото, история | Каталог находок, изображения, фильтры и переход в таблицу |
+
+| Импорт/экспорт | Администрирование |
+|---|---|
+| <img src="assets/readme/07-import-export.png" width="430"> | <img src="assets/readme/09-admin.png" width="430"> |
+| CSV/XLSX/JSON/SQL, мастер сопоставления, отчёт ошибок, расписания | Дашборд, пользователи, API, кеш, логи, корзина, backup, БД |
+
+| Карта | Отчёты |
+|---|---|
+| <img src="assets/readme/05-map.png" width="430"> | <img src="assets/readme/06-reports.png" width="430"> |
+| Статичная карта Германии без сети, кластеры и фильтры | Сводка и графики, экспорт PDF/CSV |
+
+Дополнительные снимки: `assets/readme/` (раскопы, синхронизация,
+пользователи, профиль, настройки, мастер импорта, диалог экспорта).
+
+## Установка
+
+### 1. Клиент Linux
+
+Готовый portable-архив:
+
+```bash
+tar -xzf installer/build/Archaeo-linux-portable.tar.gz -C /tmp/archaeo
+/tmp/archaeo/install-linux.sh
+archaeo
+```
+
+Скрипт устанавливает приложение в `~/.local/opt/Archaeo`, создаёт команду
+`archaeo` и ярлык в меню. На рабочем столе проекта уже создан ярлык
+`~/Рабочий стол/archaeo.desktop`.
+
+Если архива нет:
+
+```bash
+JAVA_HOME=/usr/lib/jvm/openjdk21 bash installer/build-linux.sh
+```
+
+### 2. Клиент Windows
+
+На Windows с JDK 21 и WiX Toolset:
+
+```powershell
+.\installer\build-windows.ps1
+```
+
+Либо взять артефакты GitHub Actions (`Archaeo-windows`):
+`Archaeo-1.4.0.exe`, `Archaeo-1.4.0.msi`, `Archaeo-windows-portable.zip`.
+Portable-установка без прав администратора:
+
+```powershell
+.\install-windows.ps1 -Silent
+```
+
+Тихая установка EXE/MSI:
+
+```cmd
+Archaeo-1.4.0.exe /quiet
+msiexec /i Archaeo-1.4.0.msi /qn
+```
+
+Клиент всегда работает с локальной SQLite, поэтому сервер для запуска не
+обязателен.
+
+### 3. Серверная часть (Docker)
+
+```bash
+docker compose up -d
+```
+
+По умолчанию: `localhost:5432`, БД `archeology_db`, пользователь `postgres`,
+пароль `2`, схема приложения `archaeo`. Данные хранятся в volume
+`archaeo-pgdata`; миграции V1–V17 применяются приложением автоматически.
+
+В приложении под администратором: **Настройки → Сервер PostgreSQL**, указать
+те же параметры и нажать **«Проверить связь»**. Затем включить синхронизацию.
+Остановить сервер без удаления данных: `docker compose down`; удалить вместе
+с данными: `docker compose down -v`.
+
+### 4. Запуск из исходников и проверка
+
+```bash
+export JAVA_HOME=/usr/lib/jvm/openjdk21
+./mvnw javafx:run
+./mvnw clean verify
+```
+
+Данные клиента: `~/.archaeo/archaeo.db`; кеш изображений:
+`~/.archaeo/cache/images`; логи: `~/.archaeo/logs`.
+
 ## Требования
 
 - JDK 21 (`JAVA_HOME`; проверено на OpenJDK 21.0.13).
@@ -49,13 +148,23 @@ SQLCipher и др.).
 - Для Linux app-image нужен `jpackage` из JDK 21; на Void Linux без `jmods`
   используется `--runtime-image` на установленный JDK.
 
+## Кодировка файлов
+
+Русские строки в `src/main/resources/i18n/messages_*.properties` хранятся в
+**UTF-8**. В IntelliJ IDEA откройте
+`Settings → Editor → File Encodings` и установите для **Properties Files**
+кодировку `UTF-8` (не `ISO-8859-1`) и выключите
+`Transparent native-to-ASCII conversion`. В репозитории это уже задано через
+`.editorconfig`; после изменения настроек переоткройте файл.
+
 ## IntelliJ IDEA
 
 Готовые конфигурации: `.run/Archaeo SQLite.run.xml` и
-`.run/Archaeo PostgreSQL.run.xml`; подробная инструкция —
-[`project-guide/ide-intellij.md`](project-guide/ide-intellij.md).
+`.run/Archaeo PostgreSQL.run.xml`.
 
 ## Быстрый старт (SQLite, без сервера)
+
+`F11` переключает полноэкранный режим; диалоги не сбрасывают размер окна.
 
 ```bash
 export JAVA_HOME=/usr/lib/jvm/openjdk21
@@ -129,11 +238,10 @@ export JAVA_HOME=/usr/lib/jvm/openjdk21
   состояний, откат через U1–U9 и повторный накат.
 - Сервисы: CRUD/поиск/корзина/аудит, импорт с откатом и дублями, workflow,
   кеш, сохранённые фильтры, уведомления, отчёты, очередь синхронизации.
-- Итог: **38 тестов, 0 ошибок** (`mvn clean verify`).
+- Итог: **65 тестов, 0 ошибок** (`mvn clean verify`).
 - JaCoCo report: `target/site/jacoco/index.html`.
-- Бенчмарк и EXPLAIN: [`docs/EXPLAIN.md`](docs/EXPLAIN.md),
-  [`docs/benchmarks-sqlite.txt`](docs/benchmarks-sqlite.txt); 100 000 записей,
-  SQLite FTS avg 40.6 мс, PG search 67.3 мс (без `pg_trgm`), фильтр 13.9 мс.
+- Бенчмарк: 100 000 записей, SQLite FTS avg 40.6 мс, PG search 67.3 мс
+  (без `pg_trgm`), фильтр 13.9 мс.
 
 ## Сборка установщика
 
@@ -151,9 +259,9 @@ tar -xzf installer/build/Archaeo-linux-portable.tar.gz -C /tmp/archaeo
 
 Windows EXE/MSI и portable ZIP собираются скриптом
 `installer/build-windows.ps1` на Windows + WiX; GitHub Actions workflow
-`.github/workflows/build-installers.yml` собирает обе платформы.
-Тихая установка: `Archaeo-1.3.0.exe /quiet` или
-`msiexec /i Archaeo-1.3.0.msi /qn`.
+`.github/workflows/build-installers.yml` собирает Linux и Windows (macOS не поддерживается).
+Тихая установка: `Archaeo-1.4.0.exe /quiet` или
+`msiexec /i Archaeo-1.4.0.msi /qn`.
 Docker-коробка PostgreSQL: `docker compose up -d` (см. `docker/README.md`).
 
 ## Конфигурация
@@ -181,18 +289,20 @@ src/main/resources/
   fxml/ css/ i18n/ images/
   db/migration/{postgresql,sqlite}/V1..V17
   db/migration/undo/{postgresql,sqlite}/U1..U17
-docs/  REPORT.md, SRS-CHECKLIST.md, EXPLAIN.md, API.md, openapi.yaml,
-       ER-chen.png, DECISIONS.md, DB.md, samples/, report_assets/
+assets/readme/  скриншоты интерфейса для README
 installer/ build-linux.sh, build-windows.ps1
 scripts/ check-db.sh, benchmark-sqlite.py, backup-sqlite.sh, backup.ps1
 ```
 
+
+## Материалы курсового проекта
+
+Word-отчёт, презентация и PDF-версии в репозиторий не входят. Расширенный
+разбор SRS, БД, API и Q&A - в локальном файле `Курсач отчет.md`.
+
 ## Документация
 
-- [`docs/REPORT.md`](docs/REPORT.md) — отчёт по этапам и ограничения.
-- [`docs/SRS-CHECKLIST.md`](docs/SRS-CHECKLIST.md) — MIN/REC и 65% REC.
-- [`docs/DECISIONS.md`](docs/DECISIONS.md) — архитектурные решения.
-- [`docs/DB.md`](docs/DB.md) — схема, миграции, поиск, откат.
-- [`docs/API.md`](docs/API.md) — Wikidata/OSM/музей, кеш, лицензии.
-- [`docs/EXPLAIN.md`](docs/EXPLAIN.md) — планы запросов и benchmark.
-- [`docs/ER-chen.png`](docs/ER-chen.png) — ER в нотации Чена.
+Документация по этапам, SRS, архитектурным решениям, БД и API в репозиторий
+не входит.
+
+- [`assets/readme/er.png`](assets/readme/er.png) - ER-модель.

@@ -53,6 +53,7 @@ public final class MainController {
     private Node currentView;
     private MonumentsView monumentsView;
     private ArtifactCardsView artifactView;
+    private int avatarGeneration;
     private CrudView crudView;
 
     @javafx.fxml.FXML private BorderPane root;
@@ -366,24 +367,23 @@ public final class MainController {
         avatarLabel.getStyleClass().remove("avatar-image");
         avatarLabel.setText(session.initials());
         String avatarPath = session.avatarPath();
+        int generation = ++avatarGeneration;
         if (avatarPath != null && !avatarPath.isBlank()) {
             try {
                 java.nio.file.Path file = java.nio.file.Path.of(avatarPath);
-                if (java.nio.file.Files.isRegularFile(file)) {
-                    javafx.scene.image.Image image = new javafx.scene.image.Image(
-                            file.toUri().toString(), false);
-                    if (!image.isError()) {
-                        javafx.scene.image.ImageView view = new javafx.scene.image.ImageView(image);
-                        ImageFit.cover(view, image, 34, 34);
-                        javafx.scene.shape.Circle clip = new javafx.scene.shape.Circle(17, 17, 17);
-                        view.setClip(clip);
-                        avatarLabel.setText("");
-                        avatarLabel.setGraphic(view);
-                        avatarLabel.getStyleClass().add("avatar-image");
+                ImageLoader.loadFile(file, image -> {
+                    if (generation != avatarGeneration) {
+                        return;
                     }
-                }
+                    javafx.scene.image.ImageView view = new javafx.scene.image.ImageView(image);
+                    ImageFit.cover(view, image, 34, 34);
+                    view.setClip(new javafx.scene.shape.Circle(17, 17, 17));
+                    avatarLabel.setText("");
+                    avatarLabel.setGraphic(view);
+                    avatarLabel.getStyleClass().add("avatar-image");
+                }, error -> log.debug("Не удалось загрузить аватар: {}", error.getMessage()));
             } catch (RuntimeException e) {
-                log.debug("Не удалось загрузить аватар: {}", e.getMessage());
+                log.debug("Некорректный путь к аватару: {}", avatarPath);
             }
         }
         userNameLabel.setText(session.displayName());
@@ -402,6 +402,9 @@ public final class MainController {
         logoutButton.setTooltip(new Tooltip(messages.get("main.logout")));
         collapseButton.setTooltip(new Tooltip(messages.get(collapsed ? "main.expand" : "main.collapse")));
         searchField.setPromptText(messages.get("main.search.placeholder"));
+        if (session != null) {
+            updateUserChip();
+        }
         searchField.setTooltip(new Tooltip(messages.get("main.search.disabled")));
         navItems.forEach((section, item) -> item.setText(messages.get(section.titleKey)));
         if (currentSection != null) {

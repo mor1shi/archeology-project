@@ -92,16 +92,16 @@ public class App extends Application {
             }
         });
         this.primaryStage = stage;
-        try (java.io.InputStream icon = App.class.getResourceAsStream("/images/app-icon.png")) {
-            if (icon != null) {
-                stage.getIcons().add(new Image(icon));
-            }
-        } catch (java.io.IOException ignored) {
-            // Иконка не критична для запуска.
-        }
+        applyIcon(stage);
         stage.setMinWidth(1024);
         stage.setMinHeight(768);
         stage.setFullScreenExitHint("");
+        stage.addEventFilter(javafx.scene.input.KeyEvent.KEY_PRESSED, event -> {
+            if (event.getCode() == javafx.scene.input.KeyCode.F11) {
+                stage.setFullScreen(!stage.isFullScreen());
+                event.consume();
+            }
+        });
         stage.fullScreenProperty().addListener((observable, oldValue, fullScreen) ->
                 Platform.runLater(() -> {
                     if (stage.getScene() != null) {
@@ -259,6 +259,7 @@ public class App extends Application {
 
     private void showMain(AuthSession session) {
         currentSession = session;
+        long mainStarted = System.nanoTime();
         try {
             FXMLLoader loader = new FXMLLoader(App.class.getResource("/fxml/main.fxml"));
             MainController controller = new MainController(
@@ -281,6 +282,8 @@ public class App extends Application {
                 mainWindowInitialized = true;
             }
             primaryStage.show();
+            log.info("Главное окно загружено за {} мс",
+                    (System.nanoTime() - mainStarted) / 1_000_000);
         } catch (IOException | RuntimeException e) {
             log.error("Не удалось загрузить главное окно", e);
             showError(e);
@@ -331,6 +334,7 @@ public class App extends Application {
         closeSplash();
         splashShownAt = System.currentTimeMillis();
         splashStage = new Stage(StageStyle.TRANSPARENT);
+        applyIcon(splashStage);
         StackPane card = new StackPane();
         card.setPrefSize(760, 460);
         card.setMaxSize(760, 460);
@@ -355,7 +359,7 @@ public class App extends Application {
         splashProgress = new javafx.scene.control.ProgressBar(0.05);
         splashProgress.setPrefWidth(360);
         splashProgress.setStyle("-fx-accent: #BF9959; -fx-control-inner-background: #34312A;");
-        Label version = new Label(config == null ? "v1.3.0" : "v" + config.appVersion());
+        Label version = new Label(config == null ? "v1.4.0" : "v" + config.appVersion());
         version.setStyle("-fx-font-size: 11px; -fx-text-fill: #A59E88;");
         StackPane.setAlignment(version, Pos.BOTTOM_RIGHT);
         StackPane.setMargin(version, new Insets(0, 20, 16, 0));
@@ -369,6 +373,16 @@ public class App extends Application {
         splashStage.initStyle(StageStyle.TRANSPARENT);
         splashStage.centerOnScreen();
         splashStage.show();
+    }
+
+    private static void applyIcon(Stage target) {
+        try (java.io.InputStream icon = App.class.getResourceAsStream("/images/app-icon.png")) {
+            if (icon != null) {
+                target.getIcons().add(new Image(icon));
+            }
+        } catch (java.io.IOException ignored) {
+            // Иконка не критична для запуска.
+        }
     }
 
     private void closeSplash() {
@@ -402,10 +416,13 @@ public class App extends Application {
             content.putString(details.getText());
             Clipboard.getSystemClipboard().setContent(content);
         });
+        Button log = new Button(messages == null ? "Показать лог" : "Показать лог");
+        log.getStyleClass().add("secondary-button");
+        log.setOnAction(event -> de.archaeo.ui.Ui.openLog());
         Button close = new Button(messages == null ? "Закрыть" : messages.get("common.close"));
         close.getStyleClass().add("primary-button");
         close.setOnAction(event -> primaryStage.close());
-        HBox actions = new HBox(10, copy, close);
+        HBox actions = new HBox(10, log, copy, close);
         actions.setAlignment(Pos.CENTER_RIGHT);
         VBox box = new VBox(14, title, hint, details, actions);
         box.getStyleClass().add("error-root");

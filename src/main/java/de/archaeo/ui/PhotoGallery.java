@@ -76,7 +76,7 @@ public final class PhotoGallery extends VBox {
             FileChooser chooser = new FileChooser();
             chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter(
                     "JPG / PNG / WebP", "*.jpg", "*.jpeg", "*.png", "*.webp"));
-            List<File> files = chooser.showOpenMultipleDialog(window());
+            List<File> files = Ui.showOpenMultipleDialog(chooser, window());
             if (files != null) {
                 upload(files);
             }
@@ -211,19 +211,10 @@ public final class PhotoGallery extends VBox {
     private ImageView imageView(String path) {
         ImageView view = new ImageView();
         view.setSmooth(true);
-        try {
-            javafx.scene.image.Image image = new javafx.scene.image.Image(
-                    Path.of(path).toUri().toString(), false);
-            image.errorProperty().addListener((observable, oldValue, failed) -> {
-                if (Boolean.TRUE.equals(failed)) {
-                    view.setImage(null);
-                }
-            });
+        ImageLoader.loadFile(Path.of(path), image -> {
             view.setImage(image);
             ImageFit.cover(view, image, PREVIEW_WIDTH, PREVIEW_HEIGHT);
-        } catch (RuntimeException ignored) {
-            view.setImage(null);
-        }
+        }, error -> view.setImage(null));
         return view;
     }
 
